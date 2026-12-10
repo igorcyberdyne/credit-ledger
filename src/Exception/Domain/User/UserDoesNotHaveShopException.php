@@ -2,9 +2,7 @@
 
 namespace App\Exception\Domain\User;
 
-use App\Exception\Domain\BusinessException;
-
-class UserDoesNotHaveShopException extends BusinessException
+class UserDoesNotHaveShopException extends UserException
 {
     public function __construct()
     {

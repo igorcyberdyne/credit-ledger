@@ -13,6 +13,7 @@ parameters:
     project_dir: '%kernel.project_dir%'
     var_dir: '%project_dir%/var'
     temp_dir: '%var_dir%/temp'
+    countries_json_file: '%kernel.project_dir%/config/countries.json'
     app_title: '%env(APP_TITLE)%'
     app_short_title: '%env(APP_SHORT_TITLE)%'
 

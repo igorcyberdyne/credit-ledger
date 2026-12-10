@@ -34,7 +34,6 @@ final class OnboardingControllerTest extends BasicWebTestCase
                     'city' => 'Paris',
                     'country' => 'France',
                     'shopPhone' => '+33102030405',
-                    'currency' => 'EURO',
                     'timezone' => 'Europe/Paris',
 
                     'firstname' => 'Igor',
@@ -154,9 +153,7 @@ final class OnboardingControllerTest extends BasicWebTestCase
 
             $content = $response->apiSuccessResponse->data;
 
-            self::assertNotEmpty(
-                $content['refreshToken']
-            );
+            self::assertNotEmpty($content['refreshToken']);
         });
     }
 
@@ -169,7 +166,6 @@ final class OnboardingControllerTest extends BasicWebTestCase
             'city' => 'Paris',
             'country' => 'France',
             'shopPhone' => '+33102030405',
-            'currency' => 'EURO',
             'timezone' => 'Europe/Paris',
 
             'firstname' => 'Igor',

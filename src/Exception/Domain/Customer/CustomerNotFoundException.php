@@ -3,6 +3,7 @@
 namespace App\Exception\Domain\Customer;
 
 use App\Exception\Domain\BusinessException;
+use Symfony\Component\HttpFoundation\Response;
 
 class CustomerNotFoundException extends BusinessException
 {
@@ -13,6 +14,6 @@ class CustomerNotFoundException extends BusinessException
 
     public function getHttpStatus(): ?int
     {
-        return 404;
+        return Response::HTTP_NOT_FOUND;
     }
 }

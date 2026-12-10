@@ -3,6 +3,7 @@
 namespace App\Exception\Domain\Customer;
 
 use App\Exception\Domain\BusinessException;
+use Symfony\Component\HttpFoundation\Response;
 
 class CustomerArchivedException extends BusinessException
 {
@@ -13,6 +14,6 @@ class CustomerArchivedException extends BusinessException
 
     public function getHttpStatus(): ?int
     {
-        return 403;
+        return Response::HTTP_FORBIDDEN;
     }
 }

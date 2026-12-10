@@ -3,35 +3,39 @@
 namespace App\Tests\Service\Domain\Onboarding;
 
 use App\Dto\Command\Domain\OnboardingCommand;
-use App\Enum\CurrencyEnum;
+use App\Exception\Domain\CountryException;
 use App\Exception\Domain\OnboardingException;
+use App\Service\CountryService;
 use App\Service\Domain\Onboarding\OnboardingService;
 use App\Tests\Tools\BasicTestCase;
 
 class OnboardingServiceTest extends BasicTestCase
 {
     private OnboardingService $onboardingService;
+    private CountryService $countryService;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->onboardingService = $this->getService(OnboardingService::class);
+        $this->countryService = $this->getService(CountryService::class);
     }
 
     private function givenCreateCommand(
         ?string $shopName = null,
         ?string $managerEmail = null,
-        ?string $currency = null,
+        ?string $country = null,
     ): OnboardingCommand {
+        $country = $country ?? $this->getGenerator()->randomElement($this->countryService->loadCountries())?->name;
+
         return new OnboardingCommand(
             shopName: $shopName ?? $this->getGenerator()->name(),
             address: $this->getGenerator()->address(),
             postalCode: $this->getGenerator()->postcode(),
             city: $this->getGenerator()->city(),
-            country: $this->getGenerator()->countryCode(),
+            country: $country,
             shopPhone: $this->getGenerator()->phoneNumber(),
-            currency: $currency ?? CurrencyEnum::EURO->name,
             timezone: $this->getGenerator()->timezone(),
 
             firstname: $this->getGenerator()->firstName(),
@@ -101,7 +105,7 @@ class OnboardingServiceTest extends BasicTestCase
     /**
      * @throws \Throwable
      */
-    public function testOnboardingWithUnknowingCurrency(): void
+    public function testOnboardingWithUnknowingCountry(): void
     {
         $this->wrapInRollback(function () {
             $command = $this->givenCreateCommand(
@@ -110,8 +114,8 @@ class OnboardingServiceTest extends BasicTestCase
                 'FAKE'
             );
 
-            $this->expectException(OnboardingException::class);
-            $this->expectExceptionMessage('Devise inconnue.');
+            $this->expectException(CountryException::class);
+            $this->expectExceptionMessage('Pays inconnu.');
 
             $this->onboardingService->create($command);
         });

@@ -44,22 +44,24 @@ final class ShopControllerTest extends AuthenticatedApiTestCase
 
     public function testShouldTrimInputValues(): void
     {
-        $this->wrapInRollback(function (): void {
+        $this->wrapInRollback(function (EntityManagerInterface $entityManager): void {
+            $uniqId = uniqid();
+
             $this->requestAs([
-                'shopName' => '  Nouvelle boutique  ',
+                'shopName' => sprintf('  Nouvelle boutique-%s  ', $uniqId),
                 'address' => '  12 rue Victor Hugo  ',
                 'postalCode' => ' 69001 ',
                 'city' => ' Lyon ',
                 'shopPhone' => ' +33400000000 ',
             ]);
 
-            $this->getEntityManager()->clear();
+            $entityManager->clear();
 
-            $updatedShop = $this->getEntityManager()
+            $updatedShop = $entityManager
                 ->getRepository(Shop::class)
                 ->find($this->shop->getId());
 
-            self::assertSame('Nouvelle boutique', $updatedShop->getName());
+            self::assertSame(sprintf('Nouvelle boutique-%s', $uniqId), $updatedShop->getName());
             self::assertSame('12 rue Victor Hugo', $updatedShop->getAddress());
             self::assertSame('69001', $updatedShop->getPostalCode());
             self::assertSame('Lyon', $updatedShop->getCity());

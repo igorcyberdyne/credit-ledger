@@ -58,7 +58,7 @@ final class ShopServiceTest extends BasicTestCase
             ->expects(self::once())
             ->method('wrapInTransaction')
             ->willReturnCallback(
-                static fn(callable $callback) => $callback()
+                static fn (callable $callback) => $callback()
             );
 
         $this->entityManager
@@ -95,7 +95,7 @@ final class ShopServiceTest extends BasicTestCase
         $this->entityManager
             ->method('wrapInTransaction')
             ->willReturnCallback(
-                static fn(callable $callback) => $callback()
+                static fn (callable $callback) => $callback()
             );
 
         $result = $this->service->update($command, $user);
@@ -127,7 +127,7 @@ final class ShopServiceTest extends BasicTestCase
         $this->entityManager
             ->method('wrapInTransaction')
             ->willReturnCallback(
-                static fn(callable $callback) => $callback()
+                static fn (callable $callback) => $callback()
             );
 
         $result = $this->service->update($command, $user);
@@ -149,7 +149,6 @@ final class ShopServiceTest extends BasicTestCase
             ->with('Boutique existante')
             ->willReturn($existingShop);
 
-
         $command = new UpdateShopCommand(
             shopName: 'Boutique existante',
             address: null,
@@ -162,11 +161,9 @@ final class ShopServiceTest extends BasicTestCase
         $currentShop->expects(self::once())->method('getId')->willReturn(2);
         $user = $this->createUserWithShop($currentShop);
 
-
         $this->entityManager
             ->expects(self::never())
             ->method('wrapInTransaction');
-
 
         try {
             $this->service->update($command, $user);

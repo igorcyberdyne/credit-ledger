@@ -14,6 +14,8 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ShopRepository::class)]
+#[ORM\UniqueConstraint(name: 'uniq_shop_name', columns: ['name'])]
+#[ORM\Index(name: 'idx_shop_name', columns: ['name'])]
 class Shop extends BaseEntitySoftDeletable
 {
     #[ORM\Column(type: 'uuid', unique: true)]

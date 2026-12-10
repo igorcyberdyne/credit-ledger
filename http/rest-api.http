@@ -12,14 +12,26 @@ POST {{baseUrl}}/api/login
 Content-Type: application/json
 
 {
-    "email": "employee@balto.fr",
-    "password": "employee@balto.fr"
+    "email": "ekolo@tech.fr",
+    "password": "ekoloekolo"
 }
 
 ### Voir mes infos
 @meUuid = 019f652f-08cf-76cb-8d6b-9b411f77516b
 GET {{baseUrl}}/api/me
 Authorization: Bearer {{Security.token}}
+
+### Modifier mes infos personnelles
+PATCH {{baseUrl}}/api/me
+Content-Type: application/json
+Authorization: Bearer {{Security.token}}
+
+{
+    "firstname": "Manager",
+    "lastname": "BALTO",
+    "phone": "+33650102835"
+}
+
 
 ### Refresh le token
 POST {{baseUrl}}/api/token/refresh
@@ -54,10 +66,16 @@ Accept: application/json
 Authorization: Bearer {{Security.token}}
 
 
+### Rechercher un client
+GET {{baseUrl}}/api/customers?q=luc
+Accept: application/json
+Authorization: Bearer {{Security.token}}
+
+
 ### Récupérer un client par son UUID ou ID
 @customerId = 211
-@customerUuid = 019fa952-438a-7121-974f-9d3835b1f4f6
-@customerUuidOrId = {{customerId}}
+@customerUuid = 019fb754-e44c-71f1-9d4a-243ac5077afe
+@customerUuidOrId = {{customerUuid}}
 GET {{baseUrl}}/api/customers/{{customerUuidOrId}}
 Accept: application/json
 Authorization: Bearer {{Security.token}}

@@ -5,52 +5,58 @@ declare(strict_types=1);
 namespace App\Validator;
 
 use App\Dto\Command\Domain\OnboardingCommand;
-use App\Enum\CurrencyEnum;
+use App\Exception\Domain\BusinessException;
+use App\Exception\Domain\CountryException;
 use App\Exception\Domain\OnboardingException;
-use App\Repository\ShopRepository;
-use App\Repository\UserRepository;
+use App\Service\CountryService;
+use Symfony\Component\HttpFoundation\Response;
 
 final readonly class OnboardingValidator
 {
     public function __construct(
-        private UserRepository $userRepository,
-        private ShopRepository $shopRepository,
+        private UserValidator $userValidator,
+        private ShopValidator $shopValidator,
+        private CountryService $countryService,
     ) {
     }
 
-    public function validate(OnboardingCommand $dto): void
+    public function validate(OnboardingCommand $command): void
     {
-        $this->validateShopName($dto);
+        $this->validateShopName($command);
 
-        $this->validateEmail($dto);
+        $this->validateEmail($command);
 
-        $this->validateCurrency($dto);
+        $this->validateCountry($command);
     }
 
     private function validateEmail(OnboardingCommand $dto): void
     {
-        if ($this->userRepository->existsByEmail($dto->email)) {
-            throw new OnboardingException('Cette adresse email est déjà utilisée.');
+        try {
+            $this->userValidator->validateEmail($dto->email);
+        } catch (\Throwable $exception) {
+            $exception = new OnboardingException($exception instanceof BusinessException ? $exception->getMessage() : 'Cette adresse email est déjà utilisée.');
+            throw $exception->setHttpStatus($exception->getHttpStatus() ?? Response::HTTP_BAD_REQUEST);
         }
     }
 
     private function validateShopName(OnboardingCommand $dto): void
     {
-        if ($this->shopRepository->existsByName($dto->shopName)) {
-            throw new OnboardingException('Une boutique avec ce nom existe déjà.');
+        try {
+            $this->shopValidator->validateShopName($dto->shopName);
+        } catch (\Throwable $exception) {
+            $exception = new OnboardingException($exception instanceof BusinessException ? $exception->getMessage() : 'Une boutique avec ce nom existe déjà.');
+
+            throw $exception->setHttpStatus($exception->getHttpStatus() ?? Response::HTTP_BAD_REQUEST);
         }
     }
 
-    private function validateCurrency(OnboardingCommand $dto): void
+    private function validateCountry(OnboardingCommand $command): void
     {
-        if (null === $dto->currency) {
+        $country = $this->countryService->getCountryByCodeOrName($command->country);
+        if (null !== $country) {
             return;
         }
 
-        if (null !== CurrencyEnum::tryFrom($dto->currency)) {
-            return;
-        }
-
-        throw new OnboardingException('Devise inconnue.');
+        throw (new CountryException('Pays inconnu.'))->setHttpStatus(Response::HTTP_BAD_REQUEST);
     }
 }
