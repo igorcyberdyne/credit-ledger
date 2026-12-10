@@ -94,9 +94,10 @@ abstract class BasicWebTestCase extends WebTestCase
         if (empty($user)) {
             $user = $this->createUser(
                 $shop ?? $em->getRepository(Shop::class)->findAll()[0],
-                $email,
-                $roles
+                $roles,
+                $email
             );
+
             $em->persist($user);
             $em->flush();
         }

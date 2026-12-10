@@ -2,8 +2,10 @@
 
 namespace App\Tests\Tools;
 
+use App\Dto\Command\Security\UserCreateCommand;
 use App\Entity\Shop;
 use App\Entity\User;
+use App\Mapper\UserMapper;
 use Doctrine\ORM\EntityManagerInterface;
 use Faker\Generator;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -18,21 +20,28 @@ trait EntityTrait
 
     public function createUser(
         Shop $shop,
-        ?string $email = null,
         array $roles = [],
+        ?string $email = null,
     ): User {
-        $user = new User();
-
-        $user->setEmail($email);
-        $user->setRoles($roles);
-        $user->setFirstName($this->getGenerator()->firstName());
-        $user->setLastName($this->getGenerator()->lastName());
-        $user->setPhone($this->getGenerator()->phoneNumber());
-
+        $user = UserMapper::fromCreateUserCommand($this->givenUserCreateCommand(), $roles);
         $user->setShop($shop);
+        if (!empty($email)) {
+            $user->setEmail($email);
+        }
 
-        $user->setPassword($this->getUserPasswordHasherInterface()->hashPassword($user, $email));
+        $user->setPassword($this->getUserPasswordHasherInterface()->hashPassword($user, $user->getEmail()));
 
         return $user;
+    }
+
+    public function givenUserCreateCommand(): UserCreateCommand
+    {
+        return new UserCreateCommand(
+            firstname: $this->getGenerator()->firstName(),
+            lastname: $this->getGenerator()->lastName(),
+            email: $this->getGenerator()->unique()->email(),
+            phone: $this->getGenerator()->phoneNumber(),
+            password: $this->getGenerator()->password(),
+        );
     }
 }

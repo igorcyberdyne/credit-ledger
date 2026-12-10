@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Enum\UserRoleEnum;
 use App\Enum\UserStatusEnum;
 use App\Mapper\UserMapper;
+use App\Validator\UserValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -19,6 +20,7 @@ final readonly class UserManager
     public function __construct(
         private EntityManagerInterface $entityManager,
         private UserPasswordHasherInterface $passwordHasher,
+        private UserValidator $userValidator,
     ) {
     }
 
@@ -67,14 +69,18 @@ final readonly class UserManager
         );
     }
 
-    public function update(
+    public function updateUserProfile(
         User $user,
         UserUpdateCommand $command,
     ): User {
+        $this->userValidator->validateUpdatingProfile($command);
+
         $user
             ->setFirstname($command->firstname)
             ->setLastname($command->lastname)
             ->setPhone($command->phone);
+
+        $this->entityManager->flush();
 
         return $user;
     }

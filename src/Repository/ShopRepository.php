@@ -15,12 +15,16 @@ class ShopRepository extends ServiceEntityRepository
 
     public function existsByName(string $name): bool
     {
-        return null !== $this->createQueryBuilder('s')
-                ->select('1')
+        return null !== $this->findByName($name);
+    }
+
+    public function findByName(string $name): ?Shop
+    {
+        return $this->createQueryBuilder('s')
                 ->andWhere('LOWER(s.name) = LOWER(:name)')
                 ->setParameter('name', $name)
                 ->setMaxResults(1)
                 ->getQuery()
-                ->getOneOrNullResult();
+                ->getOneOrNullResult() ?? null;
     }
 }

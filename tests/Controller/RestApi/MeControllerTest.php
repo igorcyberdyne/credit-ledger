@@ -18,9 +18,12 @@ class MeControllerTest extends BasicWebTestCase
 {
     private function givenUser(EntityManagerInterface $entityManager): User
     {
+        $shop = $entityManager->getRepository(Shop::class)->findOneBy([]);
+
+        self::assertInstanceOf(Shop::class, $shop);
+
         $user = $this->createUser(
-            $shop ?? $entityManager->getRepository(Shop::class)->findAll()[0],
-            $this->getGenerator()->unique()->email(),
+            $shop,
             [UserRoleEnum::EMPLOYEE->value],
         );
 
@@ -35,10 +38,9 @@ class MeControllerTest extends BasicWebTestCase
      */
     private function authenticateUserAndRetrieveUserDto(string $token): UserResponse
     {
-        $this->kernelBrowser->request(
-            'GET',
+        $response = $this->get(
             $this->generateUrl('api_me'),
-            server: [
+            headers: [
                 'HTTP_AUTHORIZATION' => sprintf('Bearer %s', $token),
             ]
         );
@@ -46,8 +48,7 @@ class MeControllerTest extends BasicWebTestCase
         $this->assertResponseIsSuccessful();
         $this->assertResponseFormatSame('json');
 
-        $content = json_decode($this->kernelBrowser->getResponse()->getContent(), true)['data'] ?? null;
-        $userDto = $this->serializeJsonToDto($content, UserResponse::class);
+        $userDto = $this->serializeJsonToDto($response->apiSuccessResponse->data ?? [], UserResponse::class);
         $this->assertInstanceOf(UserResponse::class, $userDto);
 
         return $userDto;
@@ -139,23 +140,93 @@ class MeControllerTest extends BasicWebTestCase
                 },
             });
 
-            $this->kernelBrowser->request(
-                'GET',
-                $this->generateUrl('api_me'),
-                server: [
-                    'HTTP_AUTHORIZATION' => sprintf('Bearer %s', $token),
-                ]
-            );
+            $response = $this->get($this->generateUrl('api_me'), headers: [
+                'HTTP_AUTHORIZATION' => sprintf('Bearer %s', $token),
+            ]);
 
             $this->assertUnauthorized();
             $this->assertResponseFormatSame('json');
 
-            $content = json_decode($this->kernelBrowser->getResponse()->getContent(), true)['error'] ?? null;
-            $apiResponse = $this->serializeJsonToDto($content, ApiErrorResponse::class);
-            $this->assertInstanceOf(ApiErrorResponse::class, $apiResponse);
-
-            $this->assertEquals($expectedCode, $apiResponse->code);
-            $this->assertEquals($expectedMessage, $apiResponse->message);
+            $this->assertInstanceOf(ApiErrorResponse::class, $response->apiErrorResponse);
+            $this->assertEquals($expectedCode, $response->apiErrorResponse->code);
+            $this->assertEquals($expectedMessage, $response->apiErrorResponse->message);
         });
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function testUpdateMe(): void
+    {
+        $this->wrapInRollback(function (): void {
+            $loginResponseDTO = $this->fullAuthenticateUser(
+                'me-update@test.com',
+                [UserRoleEnum::MANAGER->value],
+            );
+
+            $payload = [
+                'firstname' => 'John',
+                'lastname' => 'Doe',
+                'phone' => '+33123456789',
+            ];
+
+            $response = $this->patch($this->generateUrl('api_update_me'), $payload, [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => sprintf('Bearer %s', $loginResponseDTO->token),
+            ]);
+
+            $this->assertResponseIsSuccessful();
+            $this->assertResponseFormatSame('json');
+
+            self::assertSame('John', $response->apiSuccessResponse->data['firstName']);
+            self::assertSame('Doe', $response->apiSuccessResponse->data['lastName']);
+        });
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function testUpdateMeWithInvalidPayload(): void
+    {
+        $this->wrapInRollback(function (): void {
+            $loginResponseDTO = $this->fullAuthenticateUser(
+                'me-invalid-update@test.com',
+                [UserRoleEnum::MANAGER->value],
+            );
+
+            $payload = [
+                'firstname' => '',
+                'lastname' => 'Doe',
+                'phone' => '+33123456789',
+            ];
+
+            $this->patch($this->generateUrl('api_update_me'), $payload, [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => sprintf('Bearer %s', $loginResponseDTO->token),
+            ]);
+
+            // MapRequestPayload déclenche la validation du DTO.
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertResponseFormatSame('json');
+        });
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function testUpdateMeWithoutAuthentication(): void
+    {
+        $payload = [
+            'firstname' => 'John',
+            'lastname' => 'Doe',
+            'phone' => '+33123456789',
+        ];
+
+        $this->patch($this->generateUrl('api_update_me'), $payload, [
+            'CONTENT_TYPE' => 'application/json',
+        ]);
+
+        $this->assertUnauthorized();
+        $this->assertResponseFormatSame('json');
     }
 }

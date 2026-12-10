@@ -7,9 +7,9 @@ namespace App\Service\Domain\Onboarding;
 use App\Dto\Command\Domain\OnboardingCommand;
 use App\Dto\Command\Security\UserCreateCommand;
 use App\Entity\Shop;
-use App\Enum\CurrencyEnum;
 use App\Enum\ShopStatusEnum;
 use App\Enum\ShopTypeEnum;
+use App\Service\CountryService;
 use App\Service\Security\UserManager;
 use App\Validator\OnboardingValidator;
 use App\ValueObject\Onboarding;
@@ -21,6 +21,7 @@ final readonly class OnboardingService
         private EntityManagerInterface $entityManager,
         private UserManager $userManager,
         private OnboardingValidator $validator,
+        private CountryService $countryService,
     ) {
     }
 
@@ -30,7 +31,10 @@ final readonly class OnboardingService
         $this->validator->validate($command);
 
         return $this->entityManager->wrapInTransaction(function () use ($command): Onboarding {
+            $currency = $this->countryService->getCountryByCodeOrName($command->country)->currency;
+
             $shop = $this->createShop($command);
+            $shop->setCurrency($currency);
 
             $this->entityManager->persist($shop);
 
@@ -55,25 +59,18 @@ final readonly class OnboardingService
     }
 
     private function createShop(
-        OnboardingCommand $request,
+        OnboardingCommand $command,
     ): Shop {
         $shop = new Shop();
 
         $shop
-            ->setName(trim($request->shopName))
-            ->setAddress(trim($request->address))
-            ->setPostalCode(trim($request->postalCode))
-            ->setCity(trim($request->city))
-            ->setCountry(trim($request->country))
-            ->setPhone(trim($request->shopPhone))
-            ->setTimezone(
-                $request->timezone ?: 'Europe/Paris'
-            )
-            ->setCurrency(
-                null !== $request->currency
-                    ? CurrencyEnum::from($request->currency)
-                    : CurrencyEnum::EURO
-            )
+            ->setName(trim($command->shopName))
+            ->setAddress(trim($command->address))
+            ->setPostalCode(trim($command->postalCode))
+            ->setCity(trim($command->city))
+            ->setCountry(trim($command->country))
+            ->setPhone(trim($command->shopPhone))
+            ->setTimezone($command->timezone ?: 'Europe/Paris')
             ->setStatus(ShopStatusEnum::ACTIVE)
             ->setType(ShopTypeEnum::BUSINESS);
 

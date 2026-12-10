@@ -17,14 +17,13 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_user_email', columns: ['email'])]
-#[ORM\UniqueConstraint(name: 'uniq_user_phone', columns: ['phone'])]
 class User extends BaseEntitySoftDeletable implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Column(type: 'uuid', unique: true)]
     private Uuid $uuid;
 
     #[ORM\ManyToOne(targetEntity: Shop::class, inversedBy: 'users')]
-    #[ORM\JoinColumn(nullable: true)]
+    #[ORM\JoinColumn(nullable: false)]
     private ?Shop $shop = null;
 
     #[Assert\NotBlank]

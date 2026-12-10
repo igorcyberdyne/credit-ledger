@@ -6,3 +6,8 @@ services:
     App\Service\Domain\Onboarding\OnboardingService:
         class: App\Service\Domain\Onboarding\OnboardingService
         public: true
+
+
+    App\Service\CountryService:
+        class: App\Service\CountryService
+        public: true

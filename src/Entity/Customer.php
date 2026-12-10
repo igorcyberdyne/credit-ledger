@@ -22,6 +22,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     name: 'uniq_shop_phone',
     columns: ['shop_id', 'phone']
 )]
+#[ORM\Index(name: 'idx_customer_firstname', columns: ['firstname'])]
 #[ORM\Index(name: 'idx_customer_lastname', columns: ['lastname'])]
 #[ORM\Index(name: 'idx_customer_phone', columns: ['phone'])]
 class Customer extends BaseEntitySoftDeletable implements BlameableInterface

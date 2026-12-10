@@ -2,7 +2,7 @@
 
 namespace App\Dto\Command\Domain;
 
-final readonly class OnboardingCommand
+final class OnboardingCommand
 {
     public function __construct(
         // Shop fields
@@ -10,9 +10,8 @@ final readonly class OnboardingCommand
         public ?string $address,
         public ?string $postalCode,
         public ?string $city,
-        public string $country,
+        public ?string $country,
         public ?string $shopPhone,
-        public ?string $currency,
         public ?string $timezone,
 
         // User fields

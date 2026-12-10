@@ -17,7 +17,7 @@ final class ShopFactory extends BaseFactory
     protected function defaults(): array
     {
         return [
-            'name' => self::faker()->company(),
+            'name' => sprintf('%s - %s', self::faker()->company(), uniqid()),
             'address' => self::faker()->address(),
             'postalCode' => self::faker()->postcode(),
             'city' => self::faker()->currencyCode(),
