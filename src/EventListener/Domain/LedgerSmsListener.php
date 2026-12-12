@@ -11,6 +11,7 @@ use App\Notification\Sms\Tools\SmsTemplateBuilder;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Contracts\EventDispatcher\Event;
 
 #[AsEventListener(event: DebtCreatedEvent::class, method: 'onDebtCreated')]
 #[AsEventListener(event: PaymentCreatedEvent::class, method: 'onPaymentCreated')]
@@ -23,6 +24,28 @@ final readonly class LedgerSmsListener
     ) {
     }
 
+    public function onDebtCreated(DebtCreatedEvent $event): void
+    {
+        $ledger = $event->getLedgerEntry();
+
+        if (!$this->isValidRecipient($ledger)) {
+            return;
+        }
+
+        $this->dispatch($this->builder->debtCreated($ledger), $ledger, $event);
+    }
+
+    public function onPaymentCreated(PaymentCreatedEvent $event): void
+    {
+        $ledger = $event->getLedgerEntry();
+
+        if (!$this->isValidRecipient($ledger)) {
+            return;
+        }
+
+        $this->dispatch($this->builder->paymentCreated($ledger), $ledger, $event);
+    }
+
     private function isValidRecipient(LedgerEntry $ledger): bool
     {
         $customer = $ledger->getCustomer();
@@ -31,7 +54,7 @@ final readonly class LedgerSmsListener
             return true;
         }
 
-        $this->logger->emergency('Cannot dispatch SMS to Messenger (dev/test environment). The customer does not have a valid phone number', [
+        $this->logger->warning('Cannot dispatch SMS to Messenger (dev/test environment). The customer does not have a valid phone number', [
             'id' => $customer->getId(),
             'firstname' => $customer->getFirstname(),
         ]);
@@ -39,21 +62,20 @@ final readonly class LedgerSmsListener
         return false;
     }
 
-    private function dispatch(
-        string $message,
-        LedgerEntry $ledger,
-    ): void {
+    private function dispatch(string $message, LedgerEntry $ledger, Event $event): void
+    {
+        $customer = $ledger->getCustomer();
+
+        $this->logger->warning('Dispatch SMS to Messenger (dev/test environment)', [
+            'id' => $customer->getId(),
+            'firstname' => $customer->getFirstname(),
+            'event' => get_class($event),
+        ]);
+
         try {
-            $this->bus->dispatch(
-                new SendSmsMessage(
-                    new SmsCommand(
-                        $ledger->getCustomer()->getPhone(),
-                        $message,
-                        $ledger->getUuid(),
-                        $ledger::class
-                    ),
-                ),
-            );
+            $command = new SmsCommand($customer->getPhone(), $message, $ledger->getUuid(), $ledger::class);
+
+            $this->bus->dispatch(new SendSmsMessage($command));
         } catch (\Throwable $exception) {
             $this->logger->emergency(
                 sprintf(
@@ -63,35 +85,5 @@ final readonly class LedgerSmsListener
                 $exception->getTrace()
             );
         }
-    }
-
-    public function onDebtCreated(
-        DebtCreatedEvent $event,
-    ): void {
-        $ledger = $event->getLedgerEntry();
-
-        if (!$this->isValidRecipient($ledger)) {
-            return;
-        }
-
-        $this->dispatch(
-            $this->builder->debtCreated($ledger),
-            $ledger
-        );
-    }
-
-    public function onPaymentCreated(
-        PaymentCreatedEvent $event,
-    ): void {
-        $ledger = $event->getLedgerEntry();
-
-        if (!$this->isValidRecipient($ledger)) {
-            return;
-        }
-
-        $this->dispatch(
-            $this->builder->paymentCreated($ledger),
-            $ledger
-        );
     }
 }
