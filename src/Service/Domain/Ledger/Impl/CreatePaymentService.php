@@ -35,6 +35,7 @@ readonly class CreatePaymentService
         $this->validator->validatePayment(
             customerBalanceInCents: $this->customerBalanceService->getBalanceInCents($customer),
             command: $command,
+            currency: $shop->getCurrency()
         );
 
         return $this->entityManager->wrapInTransaction(

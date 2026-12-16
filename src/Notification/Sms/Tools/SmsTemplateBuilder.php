@@ -3,8 +3,8 @@
 namespace App\Notification\Sms\Tools;
 
 use App\Entity\LedgerEntry;
-use App\Entity\Shop;
 use App\Enum\CurrencyEnum;
+use App\Enum\Reminder\SmsReminderToneEnum;
 use App\Service\Domain\Customer\Impl\CustomerBalanceService;
 use App\ValueObject\Money;
 
@@ -15,44 +15,101 @@ final readonly class SmsTemplateBuilder
     ) {
     }
 
-    private function money(int $amountInCents, CurrencyEnum $currencyEnum): string
-    {
+    private function money(
+        int $amountInCents,
+        CurrencyEnum $currencyEnum,
+    ): string {
         return (new Money($amountInCents, $currencyEnum))->format();
     }
 
-    private function shopInfo(Shop $shop): string
+    /**
+     * Événementiel : création d'une dette.
+     */
+    public function debtCreated(LedgerEntry $ledgerEntry): string
     {
+        $customer = $ledgerEntry->getCustomer();
+        $shop = $ledgerEntry->getShop();
+
+        $balance = $this->customerBalanceService->getBalanceInCents($customer);
+
         return sprintf(
-            "\n\n%s\nMerci",
-            $shop->getName()
+            'Bonjour %s, une dette de %s a été ajoutée chez %s. Solde actuel : %s. Merci !',
+            $customer->getFirstName(),
+            $this->money($ledgerEntry->getAmountInCents(), $shop->getCurrency()),
+            $shop->getName(),
+            $this->money($balance, $shop->getCurrency()),
         );
     }
 
-    public function debtCreated(
-        LedgerEntry $ledgerEntry,
-    ): string {
+    /**
+     * Événementiel : paiement enregistré.
+     */
+    public function paymentCreated(LedgerEntry $ledgerEntry): string
+    {
         $customer = $ledgerEntry->getCustomer();
+        $shop = $ledgerEntry->getShop();
+
+        $balance = $this->customerBalanceService->getBalanceInCents($customer);
+
+        $amount = $this->money($ledgerEntry->getAmountInCents(), $shop->getCurrency());
+
+        if ($balance <= 0) {
+            return sprintf(
+                'Bonjour %s, votre paiement de %s est reçu. Votre ardoise chez %s est soldée. Merci !',
+                $customer->getFirstName(),
+                $amount,
+                $shop->getName(),
+            );
+        }
 
         return sprintf(
-            "Bonjour %s,\n\nUne dette de %s a été ajoutée.\nVotre solde est désormais de %s.%s",
+            'Bonjour %s, paiement de %s reçu chez %s. Solde restant : %s. Merci !',
             $customer->getFirstName(),
-            $this->money($ledgerEntry->getAmountInCents(), $ledgerEntry->getShop()->getCurrency()),
-            $this->money($this->customerBalanceService->getBalanceInCents($customer), $ledgerEntry->getShop()->getCurrency()),
-            $this->shopInfo($ledgerEntry->getShop()),
+            $amount,
+            $shop->getName(),
+            $this->money($balance, $shop->getCurrency()),
         );
     }
 
-    public function paymentCreated(
+    /**
+     * Direct : rappel envoyé à la demande du commerçant.
+     */
+    public function directReminder(
         LedgerEntry $ledgerEntry,
+        SmsReminderToneEnum $tone,
     ): string {
         $customer = $ledgerEntry->getCustomer();
+        $shop = $ledgerEntry->getShop();
 
-        return sprintf(
-            "Bonjour %s,\n\nNous avons reçu un paiement de %s.\nVotre solde restant est de %s.%s",
-            $customer->getFirstName(),
-            $this->money($ledgerEntry->getAmountInCents(), $ledgerEntry->getShop()->getCurrency()),
-            $this->money($this->customerBalanceService->getBalanceInCents($customer), $ledgerEntry->getShop()->getCurrency()),
-            $this->shopInfo($ledgerEntry->getShop()),
+        $balance = $this->customerBalanceService
+            ->getBalanceInCents($customer);
+
+        $formattedBalance = $this->money(
+            $balance,
+            $shop->getCurrency()
         );
+
+        return match ($tone) {
+            SmsReminderToneEnum::FRIENDLY => sprintf(
+                'Salut %s, petit rappel : votre ardoise chez %s est de %s. À bientôt !',
+                $customer->getFirstName(),
+                $shop->getName(),
+                $formattedBalance,
+            ),
+
+            SmsReminderToneEnum::NEUTRAL => sprintf(
+                'Bonjour %s, votre solde chez %s est de %s. Merci de penser à le régler.',
+                $customer->getFirstName(),
+                $shop->getName(),
+                $formattedBalance,
+            ),
+
+            SmsReminderToneEnum::FIRM => sprintf(
+                'Bonjour %s, votre solde de %s chez %s reste à régler. Merci de le régulariser rapidement.',
+                $customer->getFirstName(),
+                $formattedBalance,
+                $shop->getName(),
+            ),
+        };
     }
 }
