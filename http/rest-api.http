@@ -53,7 +53,7 @@ Content-Type: application/json
 Authorization: Bearer {{Security.token}}
 
 {
-    "firstname": "Igor 2",
+    "firstname": "Igor",
     "lastname": "GAMATH",
     "phone": "+33650102835",
     "note": "Client créé depuis un fichier .http"
@@ -74,20 +74,15 @@ Authorization: Bearer {{Security.token}}
 
 ### Récupérer un client par son UUID ou ID
 @customerId = 211
-@customerUuid = 019fb754-e44c-71f1-9d4a-243ac5077afe
+@customerUuid = 01a2709b-5623-7a25-8543-945438c41c1e
 @customerUuidOrId = {{customerUuid}}
 GET {{baseUrl}}/api/customers/{{customerUuidOrId}}
 Accept: application/json
 Authorization: Bearer {{Security.token}}
 
 
-### Liste des opération d'un client
+### Liste des opérations d'un client
 GET {{baseUrl}}/api/ledgers/customers/{{customerUuid}}/ledger
-Accept: application/json
-Authorization: Bearer {{Security.token}}
-
-### Liste des opération d'un client V2
-GET {{baseUrl}}/api/ledgers/customers/{{customerUuid}}/ledger-v2
 Accept: application/json
 Authorization: Bearer {{Security.token}}
 
@@ -99,7 +94,7 @@ Accept: application/json
 Authorization: Bearer {{Security.token}}
 
 {
-    "amountInCents": 1500,
+    "amountInCents": {{$random.integer(2000, 10000)}},
     "description": "Dette pour une palette d'eau christaline de la facture #12345",
     "occurredAt": "2026-07-14T10:30:00+02:00"
 }
@@ -111,7 +106,7 @@ Accept: application/json
 Authorization: Bearer {{Security.token}}
 
 {
-    "amountInCents": 1000,
+    "amountInCents": {{$random.integer(2000, 10000)}},
     "paymentMethod": "CASH",
     "occurredAt": "2026-07-15T00:30:00+02:00"
 }
@@ -142,6 +137,17 @@ Authorization: Bearer {{Security.token}}
 
 ### Onboarding shop
 POST {{baseUrl}}/api/onboarding
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{Security.token}}
+
+{
+
+}
+
+
+### Reminder debt
+POST {{baseUrl}}/api/customers/{{customerUuid}}/reminders
 Content-Type: application/json
 Accept: application/json
 Authorization: Bearer {{Security.token}}

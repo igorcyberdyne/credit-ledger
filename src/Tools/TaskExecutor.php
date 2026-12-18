@@ -47,6 +47,11 @@ class TaskExecutor implements TaskExecutorInterface
         return $this;
     }
 
+    public function getLogger(): LoggerInterface
+    {
+        return $this->logger;
+    }
+
     public function setEnableTaskExecutor(bool $enableTaskExecutor): TaskExecutor
     {
         $this->enableTaskExecutor = $enableTaskExecutor;
@@ -71,7 +76,7 @@ class TaskExecutor implements TaskExecutorInterface
             return null;
         }
 
-        $this->logger->info(sprintf('[%s] Démarrage', $this->taskName), $this->context);
+        $this->logger->notice(sprintf('[%s] Démarrage', $this->taskName), $this->context);
 
         $startedAt = microtime(true);
         $startMemory = memory_get_usage(true);
@@ -83,10 +88,7 @@ class TaskExecutor implements TaskExecutorInterface
 
             $event->stop();
 
-            $this->logger->info(
-                sprintf('[%s] Terminé avec succès (%s)', $this->taskName, $this->formatMetrics($startedAt, $startMemory)),
-                $this->context
-            );
+            $this->logger->notice(sprintf('[%s] Terminé avec succès (%s)', $this->taskName, $this->formatMetrics($startedAt, $startMemory)), $this->context);
 
             return $result;
         } catch (\Throwable $exception) {
@@ -94,7 +96,7 @@ class TaskExecutor implements TaskExecutorInterface
                 $event->stop();
             }
 
-            $this->logger->error(
+            $this->logger->debug(
                 sprintf(
                     '[%s] Échec après %s : %s',
                     $this->taskName,

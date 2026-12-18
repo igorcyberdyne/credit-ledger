@@ -29,27 +29,22 @@ class LedgerEntryRepository extends ServiceEntityRepository
 
     public function getBalance(Customer $customer): int
     {
-        $query = $this->createQueryBuilder('l')
+        $balance = $this->createQueryBuilder('l')
             ->select(
                 'COALESCE(SUM(
-                    CASE
-                        WHEN l.type = :debt THEN l.amountInCents
-                        WHEN l.type = :payment THEN -l.amountInCents
-                        ELSE l.amountInCents
-                    END
-                ), 0)'
+                CASE
+                    WHEN l.type = :debt THEN l.amountInCents
+                    WHEN l.type = :payment THEN -l.amountInCents
+                    ELSE 0
+                END
+            ), 0)'
             )
             ->where('l.customer = :customer')
             ->setParameter('customer', $customer)
             ->setParameter('debt', LedgerTypeEnum::DEBT)
             ->setParameter('payment', LedgerTypeEnum::PAYMENT)
-            ->getQuery();
-
-        try {
-            $balance = $query->getSingleScalarResult();
-        } catch (\Throwable) {
-            $balance = 0;
-        }
+            ->getQuery()
+            ->getSingleScalarResult();
 
         return max(0, (int) $balance);
     }
@@ -187,5 +182,37 @@ class LedgerEntryRepository extends ServiceEntityRepository
             'todayDebtInCents' => (int) $result['todayDebtInCents'],
             'todayPaymentsInCents' => (int) $result['todayPaymentsInCents'],
         ];
+    }
+
+    public function getCurrentDebtCycleReferenceDate(Customer $customer): ?\DateTimeImmutable
+    {
+        /** @var list<LedgerEntry> $entries */
+        $entries = $this->createQueryBuilder('entry')
+            ->where('entry.customer = :customer')
+            ->setParameter('customer', $customer)
+            ->orderBy('entry.createdAt', 'ASC')
+            ->addOrderBy('entry.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $balance = 0;
+        $referenceDate = null;
+
+        foreach ($entries as $entry) {
+            $previousBalance = $balance;
+            $balance += $entry->balanceImpact();
+
+            // Début d'un nouveau cycle de dette.
+            if ($previousBalance <= 0 && $balance > 0) {
+                $referenceDate = $entry->getCreatedAt();
+            }
+
+            // Fin du cycle lorsque le solde revient à zéro.
+            if ($previousBalance > 0 && $balance <= 0) {
+                $referenceDate = null;
+            }
+        }
+
+        return $referenceDate;
     }
 }

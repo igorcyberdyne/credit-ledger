@@ -10,7 +10,9 @@ use App\Entity\Customer;
 use App\Repository\CustomerRepository;
 use App\Service\Domain\Customer\Contracts\CustomerServiceInterface;
 use App\Service\Domain\Ledger\GetCustomersService;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -97,8 +99,16 @@ final class CustomerController extends ApiController
     {
         $this->customerService->archive($uuid);
 
-        return $this->apiSuccess(
-            status: Response::HTTP_NO_CONTENT
-        );
+        return $this->apiSuccess(status: Response::HTTP_NO_CONTENT);
+    }
+
+    #[Route('/{uuid}/reminders', name: 'reminders', methods: ['POST'])]
+    public function reminders(string $uuid, Request $request, LoggerInterface $logger): JsonResponse
+    {
+        $customer = $this->customerService->getCustomer($this->getShop(), $uuid);
+
+        $logger->info(sprintf('SMS_SAVED for: %s', json_encode($request->request->all())));
+
+        return $this->apiSuccess($customer, status: Response::HTTP_ACCEPTED);
     }
 }
