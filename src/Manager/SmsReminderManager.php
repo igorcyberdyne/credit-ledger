@@ -30,10 +30,8 @@ final readonly class SmsReminderManager
      *
      * @throws \DateMalformedStringException
      */
-    public function processCustomer(
-        Customer $customer,
-        ?\DateTimeImmutable $now = null,
-    ): void {
+    public function processCustomer(Customer $customer, ?\DateTimeImmutable $now = null): void
+    {
         $now ??= new \DateTimeImmutable();
 
         $balance = $this->ledgerEntryRepository->getBalance($customer);
@@ -101,15 +99,11 @@ final readonly class SmsReminderManager
             return;
         }
 
-        $daysAfterCreation = $rule->getDaysAfterCreation();
-
-        if (null === $daysAfterCreation) {
-            return;
-        }
+        $daysAfterReferenceDate = $rule->getDaysAfterReferenceDate();
 
         // Le premier rappel est calculé à partir du début du cycle de dette,
         // et non à partir de la date de création du cycle SMS.
-        $nextSendAt = $referenceDate->modify(sprintf('+%d days', $daysAfterCreation));
+        $nextSendAt = $referenceDate->modify(sprintf('+%d days', $daysAfterReferenceDate));
 
         $cycle = new SmsReminderCycle();
         $cycle
@@ -124,10 +118,8 @@ final readonly class SmsReminderManager
         $this->entityManager->persist($cycle);
     }
 
-    private function isAmountEligible(
-        SmsReminderRule $rule,
-        int $balance,
-    ): bool {
+    private function isAmountEligible(SmsReminderRule $rule, int $balance): bool
+    {
         $minimum = $rule->getMinAmountInCents() ?? 0;
         $maximum = $rule->getMaxAmountInCents();
 
@@ -142,10 +134,8 @@ final readonly class SmsReminderManager
         return true;
     }
 
-    private function completeActiveCycles(
-        Customer $customer,
-        \DateTimeImmutable $now,
-    ): void {
+    private function completeActiveCycles(Customer $customer, \DateTimeImmutable $now): void
+    {
         $activeCycles = $this->cycleRepository->findActiveByCustomer($customer);
 
         foreach ($activeCycles as $cycle) {

@@ -37,7 +37,7 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
     private ?\DateTimeImmutable $referenceDate = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $startedAt;
+    private \DateTimeImmutable $startedAt;
 
     #[ORM\Column(length: 20, enumType: SmsReminderCycleStatusEnum::class)]
     private SmsReminderCycleStatusEnum $status = SmsReminderCycleStatusEnum::ACTIVE;
@@ -61,7 +61,7 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
         $this->startedAt = new \DateTimeImmutable();
     }
 
-    public function getUuid(): ?Uuid
+    public function getUuid(): Uuid
     {
         return $this->uuid;
     }
@@ -69,6 +69,30 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
     public function setUuid(Uuid $uuid): static
     {
         $this->uuid = $uuid;
+
+        return $this;
+    }
+
+    public function getCustomer(): ?Customer
+    {
+        return $this->customer;
+    }
+
+    public function setCustomer(Customer $customer): static
+    {
+        $this->customer = $customer;
+
+        return $this;
+    }
+
+    public function getRule(): ?SmsReminderRule
+    {
+        return $this->rule;
+    }
+
+    public function setRule(SmsReminderRule $rule): static
+    {
+        $this->rule = $rule;
 
         return $this;
     }
@@ -85,7 +109,7 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
         return $this;
     }
 
-    public function getStartedAt(): ?\DateTimeImmutable
+    public function getStartedAt(): \DateTimeImmutable
     {
         return $this->startedAt;
     }
@@ -97,7 +121,7 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
         return $this;
     }
 
-    public function getStatus(): ?SmsReminderCycleStatusEnum
+    public function getStatus(): SmsReminderCycleStatusEnum
     {
         return $this->status;
     }
@@ -109,7 +133,7 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
         return $this;
     }
 
-    public function getSentCount(): ?int
+    public function getSentCount(): int
     {
         return $this->sentCount;
     }
@@ -153,30 +177,6 @@ class SmsReminderCycle extends BaseEntitySoftDeletable
     public function setCompletedAt(?\DateTimeImmutable $completedAt): static
     {
         $this->completedAt = $completedAt;
-
-        return $this;
-    }
-
-    public function getCustomer(): ?Customer
-    {
-        return $this->customer;
-    }
-
-    public function setCustomer(?Customer $customer): static
-    {
-        $this->customer = $customer;
-
-        return $this;
-    }
-
-    public function getRule(): ?SmsReminderRule
-    {
-        return $this->rule;
-    }
-
-    public function setRule(?SmsReminderRule $rule): static
-    {
-        $this->rule = $rule;
 
         return $this;
     }

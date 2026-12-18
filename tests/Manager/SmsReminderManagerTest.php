@@ -114,7 +114,6 @@ final class SmsReminderManagerTest extends BasicTestCase
         $rule = $this->createRule(
             minAmount: 1000,
             maxAmount: 10000,
-            daysAfterCreation: 7,
         );
 
         $this->ledgerEntryRepository
@@ -342,7 +341,7 @@ final class SmsReminderManagerTest extends BasicTestCase
     private function createRule(
         int $minAmount = 0,
         ?int $maxAmount = null,
-        int $daysAfterCreation = 7,
+        int $daysAfterReferenceDate = 7,
     ): SmsReminderRule {
         $rule = new SmsReminderRule();
 
@@ -351,7 +350,7 @@ final class SmsReminderManagerTest extends BasicTestCase
             ->setMessageTemplate('Bonjour, vous avez une dette.')
             ->setMinAmountInCents($minAmount)
             ->setMaxAmountInCents($maxAmount)
-            ->setDaysAfterCreation($daysAfterCreation);
+            ->setDaysAfterReferenceDate($daysAfterReferenceDate);
 
         return $rule;
     }
