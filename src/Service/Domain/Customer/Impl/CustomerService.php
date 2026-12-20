@@ -104,14 +104,16 @@ readonly class CustomerService implements CustomerServiceInterface
      * @throws \Throwable
      */
     public function update(
+        Shop $shop,
         UpdateCustomerCommand $command,
         string $customerUuid,
     ): CustomerResponse {
         return $this
             ->taskExecutor
             ->configure(
-                function () use ($customerUuid, $command) {
-                    $customer = $this->getCustomerService->getCustomerByUuid($customerUuid);
+                function () use ($shop, $customerUuid, $command) {
+                    // Le client doit appartenir à la boutique de l'utilisateur.
+                    $customer = $this->getCustomerService->getCustomerByUuidAndShop($customerUuid, $shop);
 
                     $this->customerValidator->validateUpdate($customer, $command);
 
@@ -127,9 +129,11 @@ readonly class CustomerService implements CustomerServiceInterface
     }
 
     public function archive(
+        Shop $shop,
         string $customerUuid,
     ): void {
-        $customer = $this->getCustomerService->getCustomerByUuid($customerUuid);
+        // Le client doit appartenir à la boutique de l'utilisateur.
+        $customer = $this->getCustomerService->getCustomerByUuidAndShop($customerUuid, $shop);
 
         $customer->setStatus(CustomerStatusEnum::ARCHIVED);
 

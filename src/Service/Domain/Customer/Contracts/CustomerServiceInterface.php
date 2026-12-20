@@ -11,9 +11,9 @@ interface CustomerServiceInterface
 {
     public function create(Shop $shop, CreateCustomerCommand $command): CustomerResponse;
 
-    public function update(UpdateCustomerCommand $command, string $customerUuid): CustomerResponse;
+    public function update(Shop $shop, UpdateCustomerCommand $command, string $customerUuid): CustomerResponse;
 
     public function getCustomer(Shop $shop, string $customerUuid): CustomerResponse;
 
-    public function archive(string $customerUuid): void;
+    public function archive(Shop $shop, string $customerUuid): void;
 }
