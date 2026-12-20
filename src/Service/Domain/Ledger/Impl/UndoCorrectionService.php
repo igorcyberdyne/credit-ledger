@@ -10,7 +10,8 @@ use App\Dto\Response\Domain\Ledger\LedgerEntryResponse;
 use App\Entity\Shop;
 use App\Enum\LedgerTypeEnum;
 use App\Event\Domain\LedgerCorrectionUndoneEvent;
-use App\Exception\Domain\Ledger\LedgerEntryException;
+use App\Exception\Domain\Ledger\LedgerEntryAlreadyReversedException;
+use App\Exception\Domain\Ledger\LedgerEntryIsNotACorrectionException;
 use App\Mapper\LedgerEntryMapper;
 use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
 use App\Service\Domain\Ledger\Contracts\CreatePaymentServiceInterface;
@@ -40,11 +41,11 @@ final readonly class UndoCorrectionService implements UndoCorrectionServiceInter
         $correctedEntry = $this->getLedgerService->getLedgerByUuidAndShop($ledgerUuid, $shop);
 
         if (null === $correctedEntry->getCorrectedEntry()) {
-            throw new LedgerEntryException('Cette opération n\'est pas une correction.');
+            throw new LedgerEntryIsNotACorrectionException('Cette opération n\'est pas une correction.');
         }
 
         if (null !== $correctedEntry->getReversal()) {
-            throw new LedgerEntryException('Cette correction est déjà annulée.');
+            throw new LedgerEntryAlreadyReversedException('Cette correction est déjà annulée.');
         }
 
         $this->latestLedgerEntryGuard->assertIsLatestActiveEntry(

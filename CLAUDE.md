@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 API REST Symfony (PHP 8.3, Doctrine/MariaDB) de « cahier de crédit » pour commerçants : chaque `Shop` suit les dettes et paiements de ses `Customer` via des `LedgerEntry`, et leur envoie des SMS (notifications et relances).
 
 - **Langues** : le code, les commentaires, les messages d'erreur, les SMS et la documentation sont en **français**. Les messages de commit et les descriptions de PR sont en **anglais**.
-- **Documentation détaillée** : `docs/`, avec l'architecture, le glossaire, les règles métier numérotées et les ADR. La lire avant de toucher au grand livre ou aux SMS, et la mettre à jour dans le même commit que le changement de comportement.
+- **Documentation détaillée** : `docs/`, avec l'architecture, le glossaire, les règles métier numérotées, les ADR et la spécification OpenAPI (`docs/api/openapi.yaml`, écrite à la main). La lire avant de toucher au grand livre ou aux SMS, et la mettre à jour dans le même commit que le changement de comportement.
 
 ## Environnement et commandes
 
@@ -37,6 +37,7 @@ docker compose exec -T php php bin/console lint:container
 - **php-cs-fixer** : avec plusieurs chemins, `--config=.php-cs-fixer.dist.php` est obligatoire. Il trie les imports et **supprime les imports inutilisés**. Si un remplacement de type a échoué, il supprime donc l'import ajouté sans prévenir : relire le fichier après.
 - **Migrations** : elles sont **régénérées** plutôt qu'empilées. Les cibles `build-with-fixtures`, `reset-db-*` et `reset-migration-with-db-fixtures` lancent `migrations-remove` (`rm migrations/*.php`) puis `make:migration`. Ne jamais lancer ces cibles sans accord : elles suppriment les migrations existantes et la base.
 - **Worker** : le service `worker` consomme en continu le transport Messenger `async`. Après une modification d'un handler, il faut le redémarrer.
+- **Doc API** : Swagger UI sur http://localhost:8080/api/doc, en dev et en test uniquement (`config/routes/api_doc.yaml`, `ApiDocController`). Il sert `docs/api/openapi.yaml` tel quel. `ApiDocControllerTest` échoue si une route de l'API n'y est pas décrite.
 - **Outils absents** : PHPStan n'est pas installé, ni la GitHub CLI (`gh`) sur l'hôte.
 - **Push** : `git push` peut échouer depuis une session non interactive (identifiants GitHub HTTPS). Dans ce cas, demander à l'utilisateur de pousser depuis PhpStorm ou un vrai terminal.
 
@@ -108,10 +109,18 @@ Règles métier complètes et numérotées : `docs/business/rules.md`.
 - Pour une correction de bug, vérifier que le nouveau test **échoue sans la correction**, par exemple en mettant temporairement le fichier corrigé de côté avec `git stash push -- <fichier>`, puis `git stash pop`.
 - `make test-orphan-tests` exige que chaque `*Test.php` déclare une classe et au moins une méthode `test*` ou `#[Test]`. `make test-lost-dev-code` refuse `dump`, `var_dump` et `die` dans `src` et `tests`.
 
+## Commits
+
+- **Proposer la liste des commits** à chaque proposition de code, avant de commiter. Pour chaque commit, donner le titre, la description et les fichiers concernés. Attendre l'accord de l'utilisateur avant de lancer `git commit`.
+- **Titre et description obligatoires** : chaque commit a un titre court à l'impératif (en anglais, environ 70 caractères au plus) et, après une ligne vide, une description qui explique le pourquoi et le quoi, avec une puce par changement notable.
+- **Pas de ligne `Co-Authored-By`** ni d'autre mention d'attribution dans les commits et les descriptions de PR : l'auteur est l'utilisateur.
+- Un commit par sujet cohérent : par exemple, une correction de sécurité et une documentation ne vont pas dans le même commit.
+- Ne jamais réécrire l'historique (`--amend`, rebase, squash) ni pousser sans demande explicite.
+
 ## Avant de terminer une tâche
 
 1. `php-cs-fixer` (dry-run sur tout le projet) : rien à corriger.
 2. `bin/console lint:container` : OK.
 3. PHPUnit complet : tout passe.
-4. `docs/` à jour si une règle métier ou un comportement de l'API a changé, et ADR ajouté pour toute décision structurante.
+4. `docs/` à jour si une règle métier ou un comportement de l'API a changé (y compris `docs/api/openapi.yaml` pour tout endpoint, champ ou code d'erreur), et ADR ajouté pour toute décision structurante.
 5. Signaler tout changement visible par l'application mobile : nouveau champ, nouveau code d'erreur, libellé modifié.

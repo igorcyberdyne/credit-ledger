@@ -1,0 +1,13 @@
+# Documentation de l'API (Swagger UI + docs/api/openapi.yaml), en dev et en test uniquement.
+when@dev: &api_doc
+    api_doc_ui:
+        path: /api/doc
+        methods: GET
+        controller: App\Controller\ApiDocController::ui
+
+    api_doc_spec:
+        path: /api/doc.yaml
+        methods: GET
+        controller: App\Controller\ApiDocController::spec
+
+when@test: *api_doc
