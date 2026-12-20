@@ -38,10 +38,7 @@ final readonly class GetCustomerLedgerService implements GetCustomerLedgerServic
             limit: $criteria->limit,
         );
 
-        // Seule la dernière écriture active du client est modifiable, quelle que soit la page.
-        $editableEntryUuid = $this->ledgerRepository->findLatestActiveEntry($customer)?->getUuid()?->toRfc4122();
-
-        $entries = $this->timelineBuilder->build($pagination->getItems(), $editableEntryUuid);
+        $entries = $this->timelineBuilder->build($pagination->getItems());
 
         return new CustomerLedgerResponse(
             statistics: $this->customerBalanceService->getStatistics($customer),

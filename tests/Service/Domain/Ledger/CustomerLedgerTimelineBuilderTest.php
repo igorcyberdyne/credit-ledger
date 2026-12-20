@@ -165,37 +165,20 @@ class CustomerLedgerTimelineBuilderTest extends TestCase
     }
 
     /**
-     * Seule l'écriture désignée comme modifiable expose les actions.
+     * Toute écriture active expose les actions, quelle que soit sa position (ADR 0005).
      */
-    public function testOnlyEditableEntryCanBeModified(): void
+    public function testEveryActiveEntryCanBeModified(): void
     {
         $latest = $this->createDebt(2000);
         $older = $this->createDebt(1000);
 
-        $timeline = $this->builder->build(
-            [$latest, $older],
-            $latest->getUuid()->toRfc4122(),
-        );
+        $timeline = $this->builder->build([$latest, $older]);
 
-        self::assertTrue($timeline[0]->canReverse);
-        self::assertTrue($timeline[0]->canCorrect);
-        self::assertTrue($timeline[0]->canCorrectAmount);
-
-        self::assertFalse($timeline[1]->canReverse);
-        self::assertFalse($timeline[1]->canCorrect);
-        self::assertFalse($timeline[1]->canCorrectAmount);
-    }
-
-    /**
-     * Sans écriture modifiable (ex. page sans la dernière écriture), rien n'est modifiable.
-     */
-    public function testNothingIsEditableWithoutEditableEntry(): void
-    {
-        $timeline = $this->builder->build([$this->createDebt(1000)]);
-
-        self::assertFalse($timeline[0]->canReverse);
-        self::assertFalse($timeline[0]->canCorrect);
-        self::assertFalse($timeline[0]->canCorrectAmount);
+        foreach ($timeline as $item) {
+            self::assertTrue($item->canReverse);
+            self::assertTrue($item->canCorrect);
+            self::assertTrue($item->canCorrectAmount);
+        }
     }
 
     /**
@@ -205,10 +188,7 @@ class CustomerLedgerTimelineBuilderTest extends TestCase
     {
         [, $correction] = $this->createCorrection(10000, 12000);
 
-        $timeline = $this->builder->build(
-            [$correction],
-            $correction->getUuid()->toRfc4122(),
-        );
+        $timeline = $this->builder->build([$correction]);
 
         self::assertTrue($timeline[0]->canReverse);
         self::assertTrue($timeline[0]->canCorrect);

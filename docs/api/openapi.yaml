@@ -405,8 +405,9 @@ paths:
       description: |
         Opérations du client par ordre de saisie, la plus récente en premier, avec ses
         statistiques. Les écritures techniques d'annulation ne sont ni affichées ni comptées dans
-        la pagination. Seule la dernière écriture active du client a `canReverse`, `canCorrect`
-        ou `canCorrectAmount` à `true`, quelle que soit la page.
+        la pagination. Toute écriture active (ni annulée, ni écriture d'annulation) a
+        `canReverse` et `canCorrect` à `true`, quelle que soit sa position. `canCorrectAmount`
+        est `false` pour une correction.
       operationId: getCustomerLedger
       parameters:
         - $ref: '#/components/parameters/CustomerUuid'
@@ -513,8 +514,8 @@ paths:
         - **Correction** : annule la correction et rétablit l'opération d'origine, avec son
           montant et sa date. La réponse est **l'écriture rétablie**. `reason` est ignoré.
 
-        Seule la dernière écriture active du client peut être annulée (409 sinon). Envoie un
-        SMS au client s'il a un numéro de téléphone.
+        Toute écriture active peut être annulée, quelle que soit sa position. Envoie un SMS au
+        client s'il a un numéro de téléphone.
       operationId: reverseLedgerEntry
       parameters:
         - $ref: '#/components/parameters/Uuid'
@@ -533,18 +534,11 @@ paths:
         '404': { $ref: '#/components/responses/LedgerNotFound' }
         '409':
           description: |
-            Écriture déjà annulée, écriture d'annulation, correction déjà annulée, ou écriture
-            qui n'est pas la dernière écriture active du client.
+            Écriture déjà annulée, écriture d'annulation, ou correction déjà annulée.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
-                notLatest:
-                  value:
-                    error:
-                      code: '###'
-                      message: "Seule la dernière opération du client peut être annulée."
-                      details: []
                 cannotReverse:
                   value:
                     error:
@@ -572,8 +566,11 @@ paths:
           la date d'origine. La réponse est **la nouvelle écriture**. Un SMS « corrigée » est
           envoyé. Pour un paiement, renvoyer `paymentMethod`.
 
-        Refus (409) : écriture annulée, écriture qui n'est pas la dernière active du client, ou
-        changement du montant d'une correction (`canCorrectAmount` = `false`).
+        Toute écriture active peut être corrigée, quelle que soit sa position. Une correction
+        de montant apparaît en haut de la timeline (ordre de saisie), avec la date d'origine.
+
+        Refus (409) : écriture annulée, écriture d'annulation, ou changement du montant d'une
+        correction (`canCorrectAmount` = `false`).
       operationId: correctLedgerEntry
       parameters:
         - $ref: '#/components/parameters/Uuid'
@@ -603,11 +600,11 @@ paths:
                       code: '###'
                       message: "Cette écriture est annulée et ne peut plus être corrigée."
                       details: []
-                notLatest:
+                reversalEntry:
                   value:
                     error:
                       code: '###'
-                      message: "Seule la dernière opération du client peut être corrigée."
+                      message: "Une écriture d'annulation ne peut pas être corrigée."
                       details: []
                 correctionAmount:
                   value:

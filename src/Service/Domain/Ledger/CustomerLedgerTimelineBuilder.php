@@ -17,15 +17,14 @@ final class CustomerLedgerTimelineBuilder
      * Les écritures techniques d'annulation ne sont jamais exposées. La requête
      * de l'historique les exclut déjà ; le filtre ci-dessous protège les autres appelants.
      *
+     * Toute écriture active peut être annulée ou corrigée, quelle que soit sa position
+     * (ADR 0005).
+     *
      * @param iterable<LedgerEntry> $entries
-     * @param string|null           $editableEntryUuid UUID de la seule écriture modifiable :
-     *                                                 la dernière écriture active du client
-     *                                                 (LedgerEntryRepository::findLatestActiveEntry),
-     *                                                 calculée hors pagination
      *
      * @return CustomerLedgerItemResponse[]
      */
-    public function build(iterable $entries, ?string $editableEntryUuid = null): array
+    public function build(iterable $entries): array
     {
         $timeline = [];
 
@@ -34,19 +33,16 @@ final class CustomerLedgerTimelineBuilder
                 continue;
             }
 
-            $timeline[] = $this->buildItem($entry, $editableEntryUuid);
+            $timeline[] = $this->buildItem($entry);
         }
 
         return $timeline;
     }
 
-    private function buildItem(LedgerEntry $entry, ?string $editableEntryUuid): CustomerLedgerItemResponse
+    private function buildItem(LedgerEntry $entry): CustomerLedgerItemResponse
     {
-        $uuid = $entry->getUuid()->toRfc4122();
-        $isEditable = $uuid === $editableEntryUuid;
-
         return new CustomerLedgerItemResponse(
-            uuid: $uuid,
+            uuid: $entry->getUuid()->toRfc4122(),
             type: $entry->getType()->value,
             amount: $entry->getAmountDecimal(),
             description: $this->buildDescription($entry),
@@ -57,11 +53,11 @@ final class CustomerLedgerTimelineBuilder
             correctedEntryUuid: $entry->getCorrectedEntry()?->getUuid()->toRfc4122(),
             previousAmount: $entry->getCorrectedEntry()?->getAmountDecimal(),
             // Sur une correction, l'annulation rétablit l'écriture d'origine.
-            canReverse: $isEditable && $entry->canBeReversed(),
+            canReverse: $entry->canBeReversed(),
             // Une correction garde sa description et sa date modifiables...
-            canCorrect: $isEditable && !$entry->isCancelled(),
+            canCorrect: !$entry->isCancelled(),
             // ... mais pas son montant (voir CorrectLedgerEntryService).
-            canCorrectAmount: $isEditable && $entry->canCorrect(),
+            canCorrectAmount: $entry->canCorrect(),
             icon: $this->buildIcon($entry),
             color: $this->buildColor($entry),
             badge: $this->buildBadge($entry),

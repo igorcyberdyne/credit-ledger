@@ -338,10 +338,12 @@ class LedgerEntry extends BaseEntitySoftDeletable implements BlameableInterface
 
     /**
      * Détermine si cette opération peut encore être annulée.
+     *
+     * Une écriture technique d'annulation ne s'annule pas : on n'annule pas une annulation.
      */
     public function canBeReversed(): bool
     {
-        if ($this->isCancelled()) {
+        if ($this->isCancelled() || $this->isReverseEntry()) {
             return false;
         }
 
@@ -353,7 +355,7 @@ class LedgerEntry extends BaseEntitySoftDeletable implements BlameableInterface
      */
     public function canCorrect(): bool
     {
-        if ($this->isCancelled()) {
+        if ($this->isCancelled() || $this->isReverseEntry()) {
             return false;
         }
 

@@ -17,7 +17,7 @@
 | **Correction** | Changement du montant d'une écriture : l'écriture est annulée et remplacée par une nouvelle. | `CorrectLedgerEntryService`, `correctedEntry` |
 | **Écriture corrigée** / **remplacée** | Écriture d'origine annulée par une correction. | `getCorrections()` non vide |
 | **Annulation de correction** | Retour au montant d'origine : la correction est annulée et l'opération d'origine est rétablie. | `UndoCorrectionService` |
-| **Dernière écriture active** | Écriture la plus récemment saisie qui n'est ni annulée ni une écriture d'annulation. C'est la seule modifiable. | `findLatestActiveEntry()` |
+| **Écriture active** | Écriture qui n'est ni annulée ni une écriture d'annulation. Elle peut être annulée ou corrigée, quelle que soit sa position. | `canBeReversed()`, `canCorrect()` |
 | **Date de l'opération** | Date à laquelle l'opération a eu lieu, saisie sur le mobile. Elle peut être antérieure à la saisie. | `occurredAt` |
 | **Date de saisie** | Date d'enregistrement dans l'application. | `createdAt` |
 | **Timeline** | Historique des opérations d'un client affiché dans l'application. | `CustomerLedgerTimelineBuilder` |

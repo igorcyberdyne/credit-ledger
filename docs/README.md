@@ -23,8 +23,9 @@ API REST de « cahier de crédit » pour commerçants : chaque boutique suit les
 - [Index et modèle](adr/README.md)
 - [0001 : Grand livre immuable](adr/0001-immutable-ledger.md)
 - [0002 : Relances basées sur la plus ancienne dette impayée](adr/0002-fifo-oldest-unpaid-debt.md)
-- [0003 : Seule la dernière écriture active est modifiable](adr/0003-only-latest-entry-editable.md)
+- [0003 : Seule la dernière écriture active est modifiable](adr/0003-only-latest-entry-editable.md) (remplacé par 0005)
 - [0004 : Interfaces de services dans `Contracts/`](adr/0004-service-contracts.md)
+- [0005 : Toute écriture active est modifiable](adr/0005-any-active-entry-editable.md)
 
 ## Autres ressources
 - `http/rest-api.http` : requêtes d'exemple exécutables depuis PhpStorm (client HTTP intégré).

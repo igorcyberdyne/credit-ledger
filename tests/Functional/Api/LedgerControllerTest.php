@@ -383,11 +383,11 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
 
     /**
      * Les écritures techniques d'annulation ne sont ni affichées ni comptées,
-     * et seule la dernière écriture active est modifiable, quelle que soit la page.
+     * et toute écriture active est modifiable, quelle que soit sa page.
      *
      * @throws \Throwable
      */
-    public function testCustomerLedgerHidesReversalsAndOnlyLatestActiveEntryIsEditable(): void
+    public function testCustomerLedgerHidesReversalsAndEveryActiveEntryIsEditable(): void
     {
         $this->wrapInRollback(function (): void {
             $customer = $this->createCustomer();
@@ -426,9 +426,10 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
 
             self::assertCount(1, $page2['entries']);
             self::assertSame($oldest->getUuid()->toRfc4122(), $page2['entries'][0]['uuid']);
-            // La première ligne de la page 2 n'est pas modifiable pour autant.
-            self::assertFalse($page2['entries'][0]['canReverse']);
-            self::assertFalse($page2['entries'][0]['canCorrect']);
+            // L'écriture la plus ancienne reste modifiable.
+            self::assertTrue($page2['entries'][0]['canReverse']);
+            self::assertTrue($page2['entries'][0]['canCorrect']);
+            self::assertTrue($page2['entries'][0]['canCorrectAmount']);
         });
     }
 
@@ -936,54 +937,96 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
     }
 
     /**
-     * Seule la dernière écriture active du client peut être annulée ou corrigée.
+     * Une écriture plus ancienne que la dernière peut être corrigée ou annulée (ADR 0005).
      *
      * @throws \Throwable
      */
-    public function testOnlyLatestActiveEntryCanBeReversedOrCorrected(): void
+    public function testAnyActiveEntryCanBeReversedOrCorrected(): void
     {
         $this->wrapInRollback(function (): void {
             $customer = $this->createCustomer();
 
             $older = $this->createDebt($customer, 1000, true);
-            $latest = $this->createDebt($customer, 2000, true);
+            $older->setOccurredAt(new \DateTimeImmutable('2026-01-10 09:00:00'));
+            $this->getEntityManager()->flush();
+            $this->createDebt($customer, 2000, true);
 
-            // Annulation d'une écriture plus ancienne : refusée.
-            $this->reverseLedgerEntry($older->getUuid()->toRfc4122(), function (): void {
-                $this->assertConflict();
-            });
-
-            // Correction du montant d'une écriture plus ancienne : refusée.
-            $this->correctLedgerEntry($older->getUuid()->toRfc4122(), ['amountInCents' => 1500]);
-            $this->assertConflict();
-
-            // Modification de la seule description d'une écriture plus ancienne : refusée aussi.
+            // Modification de la seule description d'une écriture ancienne : acceptée, sur place.
             $this->correctLedgerEntry($older->getUuid()->toRfc4122(), [
                 'amountInCents' => 1000,
                 'description' => 'Nouvelle description',
             ]);
-            $this->assertConflict();
+            $this->assertOk();
+
+            // Correction du montant d'une écriture ancienne : acceptée, la date d'origine est conservée.
+            $correction = $this->correctLedgerEntry(
+                $older->getUuid()->toRfc4122(),
+                ['amountInCents' => 1500, 'description' => 'Nouvelle description'],
+                function (ApiResponse $response): array {
+                    $this->assertOk();
+
+                    return $response->apiSuccessResponse->data;
+                }
+            );
+            self::assertSame('2026-01-10T09:00:00+00:00', $correction['occurredAt']);
 
             /** @var Customer $customer */
             $customer = $this->customerRepository->find($customer->getId());
-            self::assertSame(3000, $this->customerBalanceService->getBalanceInCents($customer));
+            self::assertSame(3500, $this->customerBalanceService->getBalanceInCents($customer));
 
-            // La dernière écriture reste annulable.
-            $this->reverseLedgerEntry($latest->getUuid()->toRfc4122());
+            // Annulation d'une écriture qui n'est pas la dernière : acceptée.
+            $third = $this->createDebt($customer, 700, true);
+            $this->reverseLedgerEntry($correction['uuid']);
             $this->assertOk();
 
-            // Une fois la dernière annulée, la précédente redevient la dernière écriture active.
-            $this->reverseLedgerEntry($older->getUuid()->toRfc4122());
-            $this->assertOk();
+            /** @var Customer $customer */
+            $customer = $this->customerRepository->find($customer->getId());
+            // La correction annulée rétablit la dette d'origine (1000) : 1000 + 2000 + 700.
+            self::assertSame(3700, $this->customerBalanceService->getBalanceInCents($customer));
+            self::assertFalse($this->findLedgerEntry($third->getUuid()->toRfc4122())->isCancelled());
         });
     }
 
     /**
-     * Une correction suivie d'une autre opération ne peut plus être annulée.
+     * Une écriture technique d'annulation ne s'annule pas et ne se corrige pas.
      *
      * @throws \Throwable
      */
-    public function testCannotUndoACorrectionThatIsNotTheLatestEntry(): void
+    public function testReversalEntryCannotBeReversedOrCorrected(): void
+    {
+        $this->wrapInRollback(function (): void {
+            $customer = $this->createCustomer();
+            $entry = $this->createDebt($customer, 1000, true);
+            $this->createDebt($customer, 2000);
+
+            $reversal = $this->reverseLedgerEntry(
+                $entry->getUuid()->toRfc4122(),
+                function (ApiResponse $response): array {
+                    $this->assertOk();
+
+                    return $response->apiSuccessResponse->data;
+                }
+            );
+
+            $this->reverseLedgerEntry($reversal['uuid'], function (): void {
+                $this->assertConflict();
+            });
+
+            $this->correctLedgerEntry($reversal['uuid'], ['amountInCents' => 500]);
+            $this->assertConflict();
+
+            /** @var Customer $customer */
+            $customer = $this->customerRepository->find($customer->getId());
+            self::assertSame(2000, $this->customerBalanceService->getBalanceInCents($customer));
+        });
+    }
+
+    /**
+     * Une correction suivie d'une autre opération peut encore être annulée.
+     *
+     * @throws \Throwable
+     */
+    public function testCanUndoACorrectionThatIsNotTheLatestEntry(): void
     {
         $this->wrapInRollback(function (): void {
             $customer = $this->createCustomer();
@@ -1004,12 +1047,13 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
 
             // Le reverse d'une correction passe par UndoCorrectionService.
             $this->reverseLedgerEntry($correction['uuid'], function (): void {
-                $this->assertConflict();
+                $this->assertOk();
             });
 
             /** @var Customer $customer */
             $customer = $this->customerRepository->find($customer->getId());
-            self::assertSame(2000, $this->customerBalanceService->getBalanceInCents($customer));
+            // Dette d'origine rétablie (1000) + dette suivante (500).
+            self::assertSame(1500, $this->customerBalanceService->getBalanceInCents($customer));
         });
     }
 

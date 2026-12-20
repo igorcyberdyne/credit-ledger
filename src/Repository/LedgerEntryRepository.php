@@ -157,27 +157,6 @@ class LedgerEntryRepository extends ServiceEntityRepository
     }
 
     /**
-     * Dernière écriture saisie encore active (ni annulée, ni écriture d'annulation).
-     *
-     * C'est la seule écriture que la timeline rend modifiable.
-     */
-    public function findLatestActiveEntry(Customer $customer): ?LedgerEntry
-    {
-        /** @var ?LedgerEntry $entry */
-        $entry = $this->createCustomerQueryBuilder($customer)
-            ->leftJoin('l.reversal', 'reversal')
-            ->addSelect('reversal')
-            ->andWhere('l.originalEntry IS NULL')
-            ->andWhere('reversal.id IS NULL')
-            ->orderBy('l.id', 'DESC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $entry;
-    }
-
-    /**
      * @return array{
      *     entries:int,
      *     debts:int,
