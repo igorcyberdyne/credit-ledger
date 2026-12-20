@@ -1,0 +1,1242 @@
+openapi: 3.1.0
+info:
+  title: credit-ledger API
+  version: 1.0.0
+  description: |
+    API REST de « cahier de crédit » pour commerçants : chaque boutique suit les dettes et les
+    paiements de ses clients, qui reçoivent un SMS à chaque opération.
+
+    Spécification écrite à la main à partir du code (contrôleurs, DTO, exceptions) et vérifiée
+    contre les réponses réelles de l'API. À mettre à jour dans le même commit que tout changement
+    d'endpoint. Règles métier détaillées : `docs/business/rules.md`.
+
+    ## Conventions
+    - **Authentification** : `Authorization: Bearer <JWT>`, obtenu par `POST /api/login` ou
+      `POST /api/onboarding`, renouvelé par `POST /api/token/refresh`. Durée du JWT : `expiresIn`
+      secondes (3600 par défaut). Le refresh token est valable 30 jours et à usage unique.
+    - **Cloisonnement** : toutes les données appartiennent à la boutique de l'utilisateur
+      connecté. Une donnée d'une autre boutique renvoie **404**, comme si elle n'existait pas.
+    - **Enveloppe de succès** : `{"data": …, "meta": [], "message": ""}`. Les champs `null` sont
+      **omis** de la réponse (ils n'apparaissent pas avec la valeur `null`).
+    - **Enveloppe d'erreur** : `{"error": {"code", "message", "details"}}`, voir le schéma `Error`.
+    - **Montants** : en entrée, des entiers en centimes (`amountInCents`). En sortie, `amount` est
+      une chaîne décimale (`"15.00"`), et les champs `…InCents` sont des entiers en centimes.
+    - **Dates** : ISO 8601 (`2026-12-18T10:30:00+00:00`), toujours renvoyées en UTC.
+  license:
+    name: Propriétaire
+servers:
+  - url: /
+    description: Serveur qui sert cette documentation (http://localhost/api/doc en local)
+security:
+  - bearerAuth: []
+tags:
+  - name: Authentification
+  - name: Onboarding
+  - name: Profil
+  - name: Boutique
+  - name: Clients
+  - name: Grand livre
+  - name: Tableau de bord
+
+paths:
+  /api/login:
+    post:
+      tags: [Authentification]
+      summary: Se connecter
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "awa@example.com"
+                password:
+                  type: string
+                  format: password
+                  example: "Password123!"
+      responses:
+        '200':
+          description: Connexion réussie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+        '401':
+          description: "Identifiants invalides (`INVALID_CREDENTIALS`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: "INVALID_CREDENTIALS"
+                  message: "Identifiants non valides"
+                  details: []
+
+  /api/token/refresh:
+    post:
+      tags: [Authentification]
+      summary: Renouveler le JWT
+      description: |
+        Échange un refresh token contre un nouveau JWT **et** un nouveau refresh token
+        (l'ancien n'est plus utilisable).
+      operationId: refreshToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+                  example: "2e09995075adc30cf457d22af571f1be6d4410fa"
+      responses:
+        '200':
+          description: Jetons renouvelés.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+        '401':
+          description: "Refresh token invalide ou expiré (`INVALID_REFRESH_TOKEN`), ou absent (`REFRESH_TOKEN_NOT_FOUND`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: "INVALID_REFRESH_TOKEN"
+                  message: "Invalid refresh token"
+                  details: []
+
+  /api/onboarding:
+    post:
+      tags: [Onboarding]
+      summary: Inscrire une boutique et son gérant
+      description: |
+        Crée la boutique et son premier utilisateur (rôle `ROLE_MANAGER`), puis renvoie
+        directement les jetons de connexion. La devise de la boutique est déduite du pays.
+      operationId: onboarding
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnboardingCommand' }
+      responses:
+        '201':
+          description: "Boutique et gérant créés, utilisateur connecté."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+        '400':
+          description: |
+            Nom de boutique déjà utilisé, adresse email déjà utilisée ou pays inconnu.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: '###'
+                  message: "Pays inconnu."
+                  details: []
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/me:
+    get:
+      tags: [Profil]
+      summary: Utilisateur connecté
+      operationId: getMe
+      responses:
+        '200':
+          description: Profil de l'utilisateur.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Profil]
+      summary: Modifier son profil
+      operationId: updateMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserUpdateCommand' }
+      responses:
+        '200':
+          description: Profil modifié.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/User' }
+        '400':
+          description: Données du profil invalides.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/shop:
+    patch:
+      tags: [Boutique]
+      summary: Modifier sa boutique
+      operationId: updateShop
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateShopCommand' }
+      responses:
+        '200':
+          description: Boutique modifiée.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/Shop' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Une boutique avec ce nom existe déjà.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/dashboard:
+    get:
+      tags: [Tableau de bord]
+      summary: Indicateurs de la boutique
+      operationId: getDashboard
+      responses:
+        '200':
+          description: Indicateurs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/customers:
+    get:
+      tags: [Clients]
+      summary: Lister les clients
+      description: |
+        Clients de la boutique, avec leur solde. Ordre : clients ayant une opération aujourd'hui,
+        puis solde décroissant, puis dernière opération. Les clients archivés sont inclus.
+      operationId: listCustomers
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          description: "Recherche dans le prénom, le nom et le téléphone (contient)."
+          schema:
+            type: string
+            example: "Jean"
+      responses:
+        '200':
+          description: Page de clients.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/CustomerList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Clients]
+      summary: Créer un client
+      operationId: createCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerCommand' }
+      responses:
+        '201':
+          description: Client créé.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Ce numéro de téléphone est déjà utilisé par un client de la boutique.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: '###'
+                  message: "Ce numéro de téléphone est déjà utilisé."
+                  details: []
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/customers/{uuidOrId}:
+    get:
+      tags: [Clients]
+      summary: Détail d'un client
+      operationId: getCustomer
+      parameters:
+        - name: uuidOrId
+          in: path
+          required: true
+          description: "UUID du client, ou son identifiant numérique."
+          schema:
+            type: string
+            example: "01a293ef-659c-7f12-970c-84a4df0a51d5"
+      responses:
+        '200':
+          description: Client.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+
+  /api/customers/{uuid}:
+    put:
+      tags: [Clients]
+      summary: Modifier un client
+      description: Remplace toutes les informations du client (un champ absent est vidé).
+      operationId: updateCustomer
+      parameters:
+        - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerCommand' }
+      responses:
+        '200':
+          description: Client modifié.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: "Rôle insuffisant, ou client archivé (`Le client est archivé`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+        '409':
+          description: Ce numéro de téléphone est déjà utilisé par un autre client de la boutique.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/customers/{uuid}/archive:
+    patch:
+      tags: [Clients]
+      summary: Archiver un client
+      operationId: archiveCustomer
+      parameters:
+        - $ref: '#/components/parameters/Uuid'
+      responses:
+        '204':
+          description: Client archivé (corps vide).
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+
+  /api/customers/{uuid}/reminders:
+    post:
+      tags: [Clients]
+      summary: Demander une relance manuelle (non implémenté)
+      description: |
+        ⚠️ **Bouchon** : la demande est seulement écrite dans les logs, aucun SMS n'est créé.
+        La réponse renvoie le client.
+      operationId: queueCustomerReminder
+      parameters:
+        - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel:
+                  type: string
+                  enum: [SMS, WHATSAPP]
+                tone:
+                  type: string
+                  enum: [FRIENDLY, NEUTRAL, FIRM]
+      responses:
+        '202':
+          description: Demande acceptée (et seulement journalisée).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+
+  /api/ledgers/customers/{customerUuid}/ledger:
+    get:
+      tags: [Grand livre]
+      summary: Historique (timeline) d'un client
+      description: |
+        Opérations du client par ordre de saisie, la plus récente en premier, avec ses
+        statistiques. Les écritures techniques d'annulation ne sont ni affichées ni comptées dans
+        la pagination. Seule la dernière écriture active du client a `canReverse`, `canCorrect`
+        ou `canCorrectAmount` à `true`, quelle que soit la page.
+      operationId: getCustomerLedger
+      parameters:
+        - $ref: '#/components/parameters/CustomerUuid'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page de la timeline.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/CustomerLedger' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+
+  /api/ledgers/customers/{customerUuid}/debts:
+    post:
+      tags: [Grand livre]
+      summary: Ajouter une dette
+      description: Envoie au client un SMS « dette ajoutée » s'il a un numéro de téléphone.
+      operationId: createDebt
+      parameters:
+        - $ref: '#/components/parameters/CustomerUuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDebtCommand' }
+      responses:
+        '201':
+          description: Dette créée.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerEntryEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/ledgers/customers/{customerUuid}/payments:
+    post:
+      tags: [Grand livre]
+      summary: Enregistrer un paiement
+      description: |
+        Le paiement ne peut pas dépasser le solde du client. Envoie au client un SMS
+        « paiement reçu » s'il a un numéro de téléphone.
+      operationId: createPayment
+      parameters:
+        - $ref: '#/components/parameters/CustomerUuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePaymentCommand' }
+      responses:
+        '201':
+          description: Paiement créé.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerEntryEnvelope' }
+        '400':
+          description: "Le client n'a aucune dette, ou le paiement dépasse le solde restant."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: '###'
+                  message: 'Le paiement (9 999,99 €) est supérieur au solde restant (20,00 €)'
+                  details: []
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/CustomerNotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/ledgers/{uuid}:
+    get:
+      tags: [Grand livre]
+      summary: Détail d'une écriture
+      operationId: getLedgerEntry
+      parameters:
+        - $ref: '#/components/parameters/Uuid'
+      responses:
+        '200':
+          description: Écriture.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerEntryEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/LedgerNotFound' }
+
+  /api/ledgers/{uuid}/reverse:
+    post:
+      tags: [Grand livre]
+      summary: "Annuler une écriture, ou annuler une correction"
+      description: |
+        - **Écriture normale** : crée une écriture inverse de même montant et de type opposé.
+          La réponse est **l'écriture d'annulation** (type opposé, `description` = `reason`).
+        - **Correction** : annule la correction et rétablit l'opération d'origine, avec son
+          montant et sa date. La réponse est **l'écriture rétablie**. `reason` est ignoré.
+
+        Seule la dernière écriture active du client peut être annulée (409 sinon). Envoie un
+        SMS au client s'il a un numéro de téléphone.
+      operationId: reverseLedgerEntry
+      parameters:
+        - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReverseLedgerEntryCommand' }
+      responses:
+        '200':
+          description: "Écriture d'annulation, ou écriture rétablie pour une correction."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerEntryEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/LedgerNotFound' }
+        '409':
+          description: |
+            Écriture déjà annulée, écriture d'annulation, ou écriture qui n'est pas la dernière
+            écriture active du client.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                notLatest:
+                  value:
+                    error:
+                      code: '###'
+                      message: "Seule la dernière opération du client peut être annulée."
+                      details: []
+                cannotReverse:
+                  value:
+                    error:
+                      code: '###'
+                      message: "Cette écriture ne peut pas être annulée."
+                      details: []
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500':
+          description: |
+            ⚠️ Correction déjà annulée (`Cette correction est déjà annulée.`). Ce refus devrait
+            renvoyer 409 : `LedgerEntryException` n'a pas de statut HTTP.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/ledgers/{uuid}/correct:
+    post:
+      tags: [Grand livre]
+      summary: Corriger une écriture
+      description: |
+        Envoyer l'**état voulu** de l'écriture : `description` absente ou `null` vide la
+        description existante.
+        - **Même montant** : la description et la date sont modifiées sur place, sans SMS. La
+          réponse est l'écriture modifiée.
+        - **Montant différent** : l'écriture est annulée et remplacée par une nouvelle, qui garde
+          la date d'origine. La réponse est **la nouvelle écriture**. Un SMS « corrigée » est
+          envoyé. Pour un paiement, renvoyer `paymentMethod`.
+
+        Refus (409) : écriture annulée, écriture qui n'est pas la dernière active du client, ou
+        changement du montant d'une correction (`canCorrectAmount` = `false`).
+      operationId: correctLedgerEntry
+      parameters:
+        - $ref: '#/components/parameters/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CorrectLedgerEntryCommand' }
+      responses:
+        '200':
+          description: "Écriture modifiée, ou nouvelle écriture si le montant a changé."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerEntryEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/LedgerNotFound' }
+        '409':
+          description: Correction refusée.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                cancelled:
+                  value:
+                    error:
+                      code: '###'
+                      message: "Cette écriture est annulée et ne peut plus être corrigée."
+                      details: []
+                notLatest:
+                  value:
+                    error:
+                      code: '###'
+                      message: "Seule la dernière opération du client peut être corrigée."
+                      details: []
+                correctionAmount:
+                  value:
+                    error:
+                      code: '###'
+                      message: "Le montant de cette correction ne peut pas être modifié. Annulez la correction pour revenir à l'écriture d'origine, puis corrigez celle-ci."
+                      details: []
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Uuid:
+      name: uuid
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CustomerUuid:
+      name: customerUuid
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+
+  responses:
+    Unauthorized:
+      description: "JWT absent (`TOKEN_MISSING`), invalide (`INVALID_TOKEN`) ou expiré (`TOKEN_EXPIRED`)."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: "TOKEN_EXPIRED"
+              message: "Votre session a expiré. Veuillez vous reconnecter."
+              details: []
+    Forbidden:
+      description: "Rôle insuffisant, ou utilisateur sans boutique."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: 403
+              message: "Vous n'avez pas les droits d'accès"
+              details: []
+    CustomerNotFound:
+      description: "Client introuvable, ou appartenant à une autre boutique."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: '###'
+              message: "Client non trouvé"
+              details: []
+    LedgerNotFound:
+      description: "Écriture introuvable, ou appartenant à une autre boutique."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: '###'
+              message: "Entrée introuvable"
+              details: []
+    ValidationError:
+      description: |
+        Corps de requête invalide. `message` contient les messages de validation, séparés par
+        un saut de ligne s'il y en a plusieurs. `details` est vide.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: 422
+              message: "Le champ firstname est obligatoire."
+              details: []
+
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [data, meta, message]
+      properties:
+        data: {}
+        meta:
+          type: array
+          items: {}
+          example: []
+        message:
+          type: string
+          example: ''
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code:
+              oneOf:
+                - type: string
+                - type: integer
+              description: |
+                Code de l'erreur :
+                - authentification : `INVALID_CREDENTIALS`, `TOKEN_MISSING`, `INVALID_TOKEN`,
+                  `TOKEN_EXPIRED`, `INVALID_REFRESH_TOKEN`, `REFRESH_TOKEN_NOT_FOUND` ;
+                - erreurs métier : `"###"` pour l'instant (aucun code métier n'est encore défini,
+                  se fier au statut HTTP et au message) ;
+                - autres erreurs : le statut HTTP (entier, par exemple `422`).
+            message:
+              type: string
+              description: "Message en français, affichable à l'utilisateur."
+            details:
+              type: array
+              items: {}
+              example: []
+
+    LoginEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - properties:
+            data: { $ref: '#/components/schemas/Login' }
+
+    Login:
+      type: object
+      required: [token, refreshToken, expiresIn, user, shop]
+      properties:
+        token:
+          type: string
+          description: "JWT à envoyer dans `Authorization: Bearer`."
+        refreshToken:
+          type: string
+          description: "Valable 30 jours, à usage unique."
+        expiresIn:
+          type: integer
+          description: "Durée de validité du JWT en secondes."
+          example: "3600"
+        user: { $ref: '#/components/schemas/User' }
+        shop: { $ref: '#/components/schemas/Shop' }
+
+    User:
+      type: object
+      required: [uuid, email, firstName, roles]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          example: "awa@example.com"
+        firstName:
+          type: string
+          example: "Awa"
+        lastName:
+          type: string
+          example: "Diallo"
+        phone:
+          type: string
+          example: '+33650102030'
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [ROLE_SYSTEM, ROLE_MANAGER, ROLE_EMPLOYEE]
+
+    Shop:
+      type: object
+      required: [uuid, name, currency]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Épicerie Awa"
+        address:
+          type: string
+          example: "1 avenue de la Gare"
+        postalCode:
+          type: string
+          example: '75010'
+        city:
+          type: string
+          example: "Paris"
+        country:
+          type: string
+          example: "France"
+        phone:
+          type: string
+          example: '+33102030405'
+        currency: { $ref: '#/components/schemas/Currency' }
+
+    Currency:
+      type: string
+      enum: [EUR, USD, CD, XOF, XAF, UNKNOW]
+      description: "Devise de la boutique (symboles affichés dans les SMS et libellés : €, $, FCFA)."
+
+    OnboardingCommand:
+      type: object
+      required: [shopName, address, postalCode, city, country, shopPhone, timezone, firstname, lastname, email, phone, password]
+      description: "Toutes les clés doivent être présentes. Celles marquées `null` possible acceptent `null`."
+      properties:
+        shopName:
+          type: string
+          description: "Doit être unique."
+          example: "Épicerie Awa"
+        address:
+          type: [string, 'null']
+          example: "1 avenue de la Gare"
+        postalCode:
+          type: [string, 'null']
+          example: '75010'
+        city:
+          type: [string, 'null']
+          example: "Paris"
+        country:
+          type: [string, 'null']
+          description: "Code ou nom d'un pays connu."
+          example: "France"
+        shopPhone:
+          type: [string, 'null']
+          example: '+33102030405'
+        timezone:
+          type: [string, 'null']
+          example: "Europe/Paris"
+        firstname:
+          type: string
+          example: "Awa"
+        lastname:
+          type: [string, 'null']
+          example: "Diallo"
+        email:
+          type: string
+          format: email
+          description: "Doit être unique."
+          example: "awa@example.com"
+        phone:
+          type: [string, 'null']
+          example: '+33650102030'
+        password:
+          type: string
+          format: password
+          example: "Password123!"
+
+    UserUpdateCommand:
+      type: object
+      required: [firstname]
+      properties:
+        firstname:
+          type: string
+          maxLength: 100
+          example: "Awa"
+        lastname:
+          type: [string, 'null']
+          maxLength: 100
+          example: "Diallo"
+        phone:
+          type: [string, 'null']
+          maxLength: 30
+          example: '+221770000000'
+
+    UpdateShopCommand:
+      type: object
+      required: [shopName]
+      properties:
+        shopName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: "Épicerie Awa"
+        address:
+          type: [string, 'null']
+          maxLength: 255
+        postalCode:
+          type: [string, 'null']
+          maxLength: 20
+        city:
+          type: [string, 'null']
+          maxLength: 120
+        shopPhone:
+          type: [string, 'null']
+          maxLength: 30
+
+    CustomerCommand:
+      type: object
+      required: [firstname]
+      properties:
+        firstname:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "Jean"
+        lastname:
+          type: [string, 'null']
+          maxLength: 100
+          example: "Dupont"
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+          description: "Unique dans la boutique. Sans numéro, le client ne reçoit aucun SMS."
+          example: '0601020304'
+        note:
+          type: [string, 'null']
+          maxLength: 255
+          example: "Paie le vendredi"
+
+    CustomerEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - properties:
+            data: { $ref: '#/components/schemas/Customer' }
+
+    Customer:
+      type: object
+      required: [uuid, firstname]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        firstname:
+          type: string
+          example: "Jean"
+        lastname:
+          type: string
+          example: "Dupont"
+        phone:
+          type: string
+          example: '0601020304'
+        note:
+          type: string
+          example: "Paie le vendredi"
+        balance: { $ref: '#/components/schemas/CustomerBalance' }
+
+    CustomerBalance:
+      type: object
+      required: [balanceInCents, totalDebtInCents, totalPaidInCents, operations]
+      properties:
+        balanceInCents:
+          type: integer
+          minimum: 0
+          description: "Ce que le client doit encore (jamais négatif)."
+          example: "2500"
+        totalDebtInCents:
+          type: integer
+          description: "Total des dettes, annulations de paiements incluses."
+          example: 5200
+        totalPaidInCents:
+          type: integer
+          description: "Total des paiements, annulations de dettes incluses."
+          example: 2700
+        operations:
+          type: integer
+          description: "Nombre d'écritures, écritures techniques comprises."
+          example: "8"
+        lastDate:
+          type: string
+          format: date-time
+          description: Date de la dernière modification d'une écriture. Absent si aucune écriture.
+
+    CustomerList:
+      type: object
+      required: [customers, pagination]
+      properties:
+        customers:
+          type: array
+          items: { $ref: '#/components/schemas/Customer' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    Pagination:
+      type: object
+      required: [page, limit, total, pages, nextUri, previousUri]
+      properties:
+        page:
+          type: integer
+          example: "1"
+        limit:
+          type: integer
+          example: "20"
+        total:
+          type: integer
+          description: "Nombre total d'éléments."
+          example: "5"
+        pages:
+          type: integer
+          example: "1"
+        nextUri:
+          type: string
+          description: "URL absolue de la page suivante, chaîne vide s'il n'y en a pas (liste des clients uniquement)."
+          example: ''
+        previousUri:
+          type: string
+          description: "URL absolue de la page précédente, chaîne vide s'il n'y en a pas (liste des clients uniquement)."
+          example: ''
+
+    Dashboard:
+      type: object
+      properties:
+        customers:
+          type: integer
+          description: "Nombre de clients."
+        customersWithDebt:
+          type: integer
+          description: "Nombre de clients ayant un solde positif."
+        ledgerEntries:
+          type: integer
+          description: "Nombre d'écritures, écritures techniques comprises."
+        debts:
+          type: integer
+          description: "Nombre d'écritures de type dette."
+        payments:
+          type: integer
+          description: "Nombre d'écritures de type paiement."
+        totalDebtInCents:
+          type: integer
+          description: "Somme des soldes restant dus."
+        todayDebtInCents:
+          type: integer
+          description: "Dettes dont la date d'opération est aujourd'hui (UTC)."
+        todayPaymentsInCents:
+          type: integer
+          description: "Paiements dont la date d'opération est aujourd'hui (UTC)."
+
+    LedgerType:
+      type: string
+      enum: [DEBT, PAYMENT]
+
+    PaymentMethod:
+      type: string
+      enum: [CASH, CARD, TRANSFER, CHECK, OTHER]
+
+    CreateDebtCommand:
+      type: object
+      required: [amountInCents]
+      properties:
+        amountInCents:
+          type: integer
+          minimum: 1
+          example: "1500"
+        description:
+          type: [string, 'null']
+          maxLength: 255
+          example: "Riz et huile"
+        occurredAt:
+          type: [string, 'null']
+          format: date-time
+          description: "Date de l'opération (par défaut, la date de saisie)."
+          example: '2026-12-18T10:30:00+00:00'
+
+    CreatePaymentCommand:
+      type: object
+      required: [amountInCents, paymentMethod]
+      properties:
+        amountInCents:
+          type: integer
+          minimum: 1
+          description: "Ne peut pas dépasser le solde du client."
+          example: "500"
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        description:
+          type: [string, 'null']
+          maxLength: 255
+          example: "Acompte"
+        occurredAt:
+          type: [string, 'null']
+          format: date-time
+
+    ReverseLedgerEntryCommand:
+      type: object
+      properties:
+        reason:
+          type: [string, 'null']
+          maxLength: 255
+          description: "Motif, enregistré comme description de l'écriture d'annulation."
+          example: Saisie en double
+
+    CorrectLedgerEntryCommand:
+      type: object
+      required: [amountInCents]
+      properties:
+        amountInCents:
+          type: integer
+          minimum: 1
+          description: Montant voulu. Le même montant ne modifie que la description et la date.
+          example: 1200
+        description:
+          type: [string, 'null']
+          maxLength: 255
+          description: "Description voulue. Absente ou `null`, elle vide la description existante."
+          example: Pain et lait
+        occurredAt:
+          type: [string, 'null']
+          format: date-time
+          description: "Nouvelle date de l'opération (inchangée si absente)."
+        paymentMethod:
+          oneOf:
+            - $ref: '#/components/schemas/PaymentMethod'
+            - type: 'null'
+          description: "Pour un paiement dont le montant change, moyen de paiement de la nouvelle écriture."
+
+    LedgerEntryEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - properties:
+            data: { $ref: '#/components/schemas/LedgerEntry' }
+
+    LedgerEntry:
+      type: object
+      required: [uuid, type, amount]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        type: { $ref: '#/components/schemas/LedgerType' }
+        amount:
+          type: string
+          pattern: '^\d+\.\d{2}$'
+          description: "Montant décimal."
+          example: '15.00'
+        description:
+          type: string
+          example: "Riz et huile"
+        occurredAt:
+          type: string
+          format: date-time
+          description: Absent si aucune date d'opération n'a été envoyée à la création.
+          example: '2026-12-18T10:30:00+00:00'
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+
+    CustomerLedger:
+      type: object
+      required: [statistics, entries, pagination]
+      properties:
+        statistics: { $ref: '#/components/schemas/CustomerBalance' }
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/CustomerLedgerItem' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    CustomerLedgerItem:
+      type: object
+      required: [uuid, type, amount, description, occurredAt, status, isCorrection, canReverse, canCorrect, canCorrectAmount, icon, color]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        type: { $ref: '#/components/schemas/LedgerType' }
+        amount:
+          type: string
+          example: '12.00'
+        description:
+          type: string
+          description: "Libellé prêt à afficher, construit selon le statut (voir `docs/architecture/ledger.md`)."
+          example: 'Dette corrigée (10,00 € → 12,00 €) : Pain et lait'
+        occurredAt:
+          type: string
+          format: date-time
+          description: "Date de l'opération, sinon date de saisie."
+        paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        status:
+          type: string
+          enum: [ACTIVE, CANCELLED]
+        isCorrection:
+          type: boolean
+        correctedEntryUuid:
+          type: string
+          format: uuid
+          description: "Pour une correction, l'écriture qu'elle remplace."
+        previousAmount:
+          type: string
+          description: "Pour une correction, le montant d'origine."
+          example: '10.00'
+        canReverse:
+          type: boolean
+          description: "L'écriture peut être annulée (`POST /api/ledgers/{uuid}/reverse`)."
+        canCorrect:
+          type: boolean
+          description: "La description et la date peuvent être modifiées (`POST /api/ledgers/{uuid}/correct`)."
+        canCorrectAmount:
+          type: boolean
+          description: "Le montant peut aussi être modifié (`false` pour une correction)."
+        icon:
+          type: string
+          enum: [arrow_up, arrow_down, edit, undo]
+        color:
+          type: string
+          enum: [red, green, grey]
+        badge:
+          type: string
+          enum: [Correction, Corrigée, Annulée]
+          description: "Absent pour une écriture normale active."
+      example:
+        uuid: 01a293ef-6613-7961-b8a5-0318e35235b7
+        type: DEBT
+        amount: '12.00'
+        description: 'Dette corrigée (10,00 € → 12,00 €) : Pain et lait'
+        occurredAt: '2026-12-20T14:51:09+00:00'
+        status: ACTIVE
+        isCorrection: true
+        correctedEntryUuid: 01a293ef-65d6-70a9-a51f-ca15a43215bc
+        previousAmount: '10.00'
+        canReverse: true
+        canCorrect: true
+        canCorrectAmount: false
+        icon: edit
+        color: red
+        badge: Correction

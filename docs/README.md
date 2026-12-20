@@ -13,6 +13,12 @@ API REST de « cahier de crédit » pour commerçants : chaque boutique suit les
 - [Glossaire](business/glossary.md) : vocabulaire du domaine.
 - [Règles métier](business/rules.md) : règles appliquées par l'API.
 
+### API
+- [Spécification OpenAPI 3.1](api/openapi.yaml) : tous les endpoints, avec les corps de requête, les réponses et les erreurs, vérifiés contre l'API réelle.
+  - Dans le navigateur : **http://localhost:8080/api/doc** (Swagger UI, en dev uniquement). Le fichier brut est servi à `/api/doc.yaml`.
+  - « Authorize » : coller le `token` renvoyé par `POST /api/login` pour tester les endpoints protégés.
+  - `tests/Controller/ApiDocControllerTest.php` échoue si une route de l'API manque dans la spec, ou si la spec décrit une route qui n'existe pas.
+
 ### Décisions d'architecture (ADR)
 - [Index et modèle](adr/README.md)
 - [0001 : Grand livre immuable](adr/0001-immutable-ledger.md)
