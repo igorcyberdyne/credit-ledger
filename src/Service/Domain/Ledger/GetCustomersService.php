@@ -9,7 +9,7 @@ use App\Entity\Customer;
 use App\Entity\Shop;
 use App\Mapper\CustomerMapper;
 use App\Repository\CustomerRepository;
-use App\Service\Domain\Customer\Impl\CustomerBalanceService;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use Knp\Component\Pager\PaginatorInterface;
 
 readonly class GetCustomersService
@@ -17,7 +17,7 @@ readonly class GetCustomersService
     public function __construct(
         private CustomerRepository $customerRepository,
         private CustomerMapper $customerMapper,
-        private CustomerBalanceService $customerBalanceService,
+        private CustomerBalanceServiceInterface $customerBalanceService,
         private PaginatorInterface $paginator,
     ) {
     }

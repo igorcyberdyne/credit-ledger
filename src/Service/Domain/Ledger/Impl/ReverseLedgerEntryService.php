@@ -5,17 +5,21 @@ namespace App\Service\Domain\Ledger\Impl;
 use App\Dto\Command\Domain\Ledger\ReverseLedgerEntryCommand;
 use App\Dto\Response\Domain\Ledger\LedgerEntryResponse;
 use App\Entity\Shop;
+use App\Event\Domain\LedgerReversedEvent;
 use App\Exception\Domain\Ledger\LedgerEntryCannotBeReversedException;
 use App\Mapper\LedgerEntryMapper;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
+use App\Service\Domain\Ledger\Contracts\ReverseLedgerEntryServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-final readonly class ReverseLedgerEntryService
+final readonly class ReverseLedgerEntryService implements ReverseLedgerEntryServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
         private LedgerEntryMapper $ledgerEntryMapper,
         private GetLedgerServiceInterface $getLedgerService,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -56,6 +60,9 @@ final readonly class ReverseLedgerEntryService
                  * la modification du Customer.
                  */
                 $this->entityManager->flush();
+
+                // dispatch l'annulation de (dette ou paiement)
+                $this->eventDispatcher->dispatch(new LedgerReversedEvent($ledgerEntry));
 
                 return $this->ledgerEntryMapper->toResponse($reverseEntry);
             }

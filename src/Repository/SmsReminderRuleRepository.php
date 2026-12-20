@@ -26,7 +26,7 @@ class SmsReminderRuleRepository extends ServiceEntityRepository
             ->andWhere('rule.enabled = :enabled')
             ->setParameter('shop', $shop)
             ->setParameter('enabled', true)
-            ->orderBy('rule.daysAfterCreation', 'ASC')
+            ->orderBy('rule.daysAfterReferenceDate', 'ASC')
             ->getQuery()
             ->getResult();
     }
@@ -40,7 +40,7 @@ class SmsReminderRuleRepository extends ServiceEntityRepository
             ->where('rule.enabled = :enabled')
             ->setParameter('enabled', true)
             ->orderBy('rule.shop', 'ASC')
-            ->addOrderBy('rule.daysAfterCreation', 'ASC')
+            ->addOrderBy('rule.daysAfterReferenceDate', 'ASC')
             ->getQuery()
             ->getResult();
     }

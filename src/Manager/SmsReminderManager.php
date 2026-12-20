@@ -8,6 +8,7 @@ use App\Entity\Customer;
 use App\Entity\SmsReminderCycle;
 use App\Entity\SmsReminderRule;
 use App\Enum\Reminder\SmsReminderCycleStatusEnum;
+use App\Enum\Reminder\SmsReminderFrequencyEnum;
 use App\Repository\LedgerEntryRepository;
 use App\Repository\ShopSmsConfigurationRepository;
 use App\Repository\SmsReminderCycleRepository;
@@ -38,8 +39,7 @@ final readonly class SmsReminderManager
 
         // Si le client n'a plus de dette, on termine tous ses cycles actifs.
         if ($balance <= 0) {
-            $this->completeActiveCycles($customer, $now);
-            $this->entityManager->flush();
+            $this->completeCustomerCycles($customer, $now);
 
             return;
         }
@@ -57,7 +57,7 @@ final readonly class SmsReminderManager
             return;
         }
 
-        $referenceDate = $this->ledgerEntryRepository->getCurrentDebtCycleReferenceDate($customer);
+        $referenceDate = $this->ledgerEntryRepository->getOldestUnpaidDebtDate($customer);
 
         if (null === $referenceDate) {
             return;
@@ -76,6 +76,78 @@ final readonly class SmsReminderManager
         }
 
         $this->entityManager->flush();
+    }
+
+    public function completeCustomerCycles(
+        Customer $customer,
+        \DateTimeImmutable $now,
+    ): void {
+        $this->completeActiveCycles($customer, $now);
+        $this->entityManager->flush();
+    }
+
+    /**
+     * @throws \DateMalformedStringException
+     */
+    public function onReminderSent(
+        SmsReminderCycle $cycle,
+        \DateTimeImmutable $sentAt,
+    ): void {
+        $sentCount = ($cycle->getSentCount() ?? 0) + 1;
+
+        $cycle->setSentCount($sentCount)->setLastSentAt($sentAt);
+
+        $customer = $cycle->getCustomer();
+        $rule = $cycle->getRule();
+
+        if (null === $customer || null === $rule) {
+            return;
+        }
+
+        // Le client a peut-être réglé sa dette entre la mise en file
+        // du SMS et son envoi effectif.
+        if ($this->ledgerEntryRepository->getBalance($customer) <= 0) {
+            $this->completeCycle($cycle, $sentAt);
+
+            return;
+        }
+
+        // Une règle ONE_TIME ne génère qu'un seul rappel.
+        if (SmsReminderFrequencyEnum::ONE_TIME === $rule->getFrequency()) {
+            $this->completeCycle($cycle, $sentAt);
+
+            return;
+        }
+
+        // La limite d'occurrences est atteinte.
+        $maxOccurrences = $rule->getMaxOccurrences();
+
+        if (null !== $maxOccurrences && $sentCount >= $maxOccurrences) {
+            $this->completeCycle($cycle, $sentAt);
+
+            return;
+        }
+
+        $frequencyDays = $rule->getFrequencyDays();
+
+        // Une règle récurrente doit obligatoirement avoir un intervalle.
+        if (null === $frequencyDays || $frequencyDays <= 0) {
+            $this->completeCycle($cycle, $sentAt);
+
+            return;
+        }
+
+        $cycle->setNextSendAt($sentAt->modify(sprintf('+%d days', $frequencyDays)));
+    }
+
+    private function completeCycle(
+        SmsReminderCycle $cycle,
+        \DateTimeImmutable $completedAt,
+    ): void {
+        $cycle
+            ->setStatus(SmsReminderCycleStatusEnum::COMPLETED)
+            ->setCompletedAt($completedAt)
+            ->setNextSendAt(null);
     }
 
     /**

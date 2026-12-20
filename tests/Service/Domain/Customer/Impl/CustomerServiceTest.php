@@ -6,8 +6,8 @@ use App\Dto\Command\Domain\Customer\CreateCustomerCommand;
 use App\Entity\Customer;
 use App\Entity\Shop;
 use App\Mapper\CustomerMapper;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\Service\Domain\Customer\Contracts\GetCustomerServiceInterface;
-use App\Service\Domain\Customer\Impl\CustomerBalanceService;
 use App\Service\Domain\Customer\Impl\CustomerService;
 use App\Tests\Tools\BasicTestCase;
 use App\Tools\TaskExecutorInterface;
@@ -39,7 +39,7 @@ class CustomerServiceTest extends BasicTestCase
 
         $this->customerMapper = $this->createMock(CustomerMapper::class);
 
-        $customerBalanceService = $this->createMock(CustomerBalanceService::class);
+        $customerBalanceService = $this->createMock(CustomerBalanceServiceInterface::class);
 
         $this->getCustomerService = $this->createMock(GetCustomerServiceInterface::class);
 

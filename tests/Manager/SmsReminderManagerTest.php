@@ -122,7 +122,7 @@ final class SmsReminderManagerTest extends BasicTestCase
             ->willReturn(5000);
 
         $this->ledgerEntryRepository
-            ->method('getCurrentDebtCycleReferenceDate')
+            ->method('getOldestUnpaidDebtDate')
             ->with($customer)
             ->willReturn($referenceDate);
 
@@ -197,7 +197,7 @@ final class SmsReminderManagerTest extends BasicTestCase
             ->willReturn(3000);
 
         $this->ledgerEntryRepository
-            ->method('getCurrentDebtCycleReferenceDate')
+            ->method('getOldestUnpaidDebtDate')
             ->willReturn(new \DateTimeImmutable('2026-12-01'));
 
         $this->configurationRepository
@@ -239,7 +239,7 @@ final class SmsReminderManagerTest extends BasicTestCase
             ->willReturn(8000);
 
         $this->ledgerEntryRepository
-            ->method('getCurrentDebtCycleReferenceDate')
+            ->method('getOldestUnpaidDebtDate')
             ->willReturn(new \DateTimeImmutable('2026-12-01'));
 
         $this->configurationRepository
@@ -280,7 +280,7 @@ final class SmsReminderManagerTest extends BasicTestCase
             ->willReturn(5000);
 
         $this->ledgerEntryRepository
-            ->method('getCurrentDebtCycleReferenceDate')
+            ->method('getOldestUnpaidDebtDate')
             ->willReturn(new \DateTimeImmutable('2026-12-01'));
 
         $this->configurationRepository

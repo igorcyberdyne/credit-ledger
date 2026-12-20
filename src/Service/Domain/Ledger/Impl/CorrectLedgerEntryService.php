@@ -9,21 +9,27 @@ use App\Dto\Response\Domain\Ledger\LedgerEntryResponse;
 use App\Entity\LedgerEntry;
 use App\Entity\Shop;
 use App\Enum\LedgerTypeEnum;
-use App\Exception\Domain\Ledger\LedgerEntryCannotBeReversedException;
+use App\Event\Domain\LedgerCorrectedEvent;
+use App\Exception\Domain\Ledger\LedgerEntryCannotBeCorrectedException;
 use App\Mapper\LedgerEntryMapper;
+use App\Service\Domain\Ledger\Contracts\CorrectLedgerEntryServiceInterface;
+use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
+use App\Service\Domain\Ledger\Contracts\CreatePaymentServiceInterface;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
 use App\Tools\DateFormatter;
 use App\ValueObject\Money;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-readonly class CorrectLedgerEntryService
+final readonly class CorrectLedgerEntryService implements CorrectLedgerEntryServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private CreateDebtService $createDebtService,
-        private CreatePaymentService $createPaymentService,
+        private CreateDebtServiceInterface $createDebtService,
+        private CreatePaymentServiceInterface $createPaymentService,
         private GetLedgerServiceInterface $getLedgerService,
         private LedgerEntryMapper $ledgerEntryMapper,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -37,8 +43,17 @@ readonly class CorrectLedgerEntryService
     ): LedgerEntryResponse {
         $ledgerEntry = $this->getLedgerService->getLedgerByUuidAndShop($ledgerUuid, $shop);
 
-        if (!$ledgerEntry->canBeReversed()) {
-            throw new LedgerEntryCannotBeReversedException('Cette écriture ne peut pas être annulée.');
+        if ($ledgerEntry->isCancelled()) {
+            throw new LedgerEntryCannotBeCorrectedException('Cette écriture est annulée et ne peut plus être corrigée.');
+        }
+
+        $amountChanged = $ledgerEntry->getAmountInCents() != $command->amountInCents;
+
+        // Le montant d'une correction ne se corrige pas : on annule la correction
+        // (retour à l'écriture d'origine), puis on corrige celle-ci.
+        // La description et la date d'une correction restent modifiables.
+        if ($amountChanged && !$ledgerEntry->canCorrect()) {
+            throw new LedgerEntryCannotBeCorrectedException('Le montant de cette correction ne peut pas être modifié. Annulez la correction pour revenir à l\'écriture d\'origine, puis corrigez celle-ci.');
         }
 
         if ($command->description != $ledgerEntry->getDescription()) {
@@ -51,7 +66,7 @@ readonly class CorrectLedgerEntryService
         }
 
         // Update description or occurredAt
-        if ($ledgerEntry->getAmountInCents() == $command->amountInCents) {
+        if (!$amountChanged) {
             $this->entityManager->flush();
 
             return $this->ledgerEntryMapper->toResponse($ledgerEntry);
@@ -72,8 +87,13 @@ readonly class CorrectLedgerEntryService
 
                 /**
                  * 2. Création de la nouvelle écriture.
+                 *
+                 * Elle reprend la date de l'écriture corrigée (éventuellement
+                 * modifiée ci-dessus par la date envoyée par le mobile) :
+                 * corriger un montant ne doit pas rajeunir l'opération.
                  */
                 $customer = $ledgerEntry->getCustomer();
+                $occurredAt = $this->formatOccurredAt($ledgerEntry);
                 $entryResponse = match ($ledgerEntry->getType()) {
                     LedgerTypeEnum::DEBT => $this->createDebtService->create(
                         shop: $shop,
@@ -84,6 +104,7 @@ readonly class CorrectLedgerEntryService
                                 $command,
                                 $ledgerEntry
                             ),
+                            occurredAt: $occurredAt,
                         ),
                     ),
                     LedgerTypeEnum::PAYMENT => $this->createPaymentService->create(
@@ -96,6 +117,7 @@ readonly class CorrectLedgerEntryService
                                 $command,
                                 $ledgerEntry
                             ),
+                            occurredAt: $occurredAt,
                         ),
                     ),
                 };
@@ -106,9 +128,16 @@ readonly class CorrectLedgerEntryService
 
                 $this->entityManager->flush();
 
+                $this->eventDispatcher->dispatch(new LedgerCorrectedEvent($ledgerEntry));
+
                 return $this->ledgerEntryMapper->toResponse($entry);
             }
         );
+    }
+
+    private function formatOccurredAt(LedgerEntry $ledgerEntry): ?string
+    {
+        return ($ledgerEntry->getOccurredAt() ?? $ledgerEntry->getCreatedAt())?->format(DATE_ATOM);
     }
 
     private function formatDescription(

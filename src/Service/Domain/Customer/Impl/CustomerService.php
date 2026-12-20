@@ -10,6 +10,7 @@ use App\Entity\Shop;
 use App\Enum\CustomerStatusEnum;
 use App\Exception\Domain\Customer\CustomerNotFoundException;
 use App\Mapper\CustomerMapper;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\Service\Domain\Customer\Contracts\CustomerServiceInterface;
 use App\Service\Domain\Customer\Contracts\GetCustomerServiceInterface;
 use App\Tools\TaskExecutorInterface;
@@ -22,7 +23,7 @@ readonly class CustomerService implements CustomerServiceInterface
         private EntityManagerInterface $entityManager,
         private CustomerValidator $customerValidator,
         private CustomerMapper $customerMapper,
-        private CustomerBalanceService $customerBalanceService,
+        private CustomerBalanceServiceInterface $customerBalanceService,
         private GetCustomerServiceInterface $getCustomerService,
         private TaskExecutorInterface $taskExecutor,
     ) {

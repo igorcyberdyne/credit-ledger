@@ -9,19 +9,25 @@ use App\Dto\Command\Domain\Ledger\CreatePaymentCommand;
 use App\Dto\Response\Domain\Ledger\LedgerEntryResponse;
 use App\Entity\Shop;
 use App\Enum\LedgerTypeEnum;
+use App\Event\Domain\LedgerCorrectionUndoneEvent;
 use App\Exception\Domain\Ledger\LedgerEntryException;
 use App\Mapper\LedgerEntryMapper;
+use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
+use App\Service\Domain\Ledger\Contracts\CreatePaymentServiceInterface;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
+use App\Service\Domain\Ledger\Contracts\UndoCorrectionServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
-final readonly class UndoCorrectionService
+final readonly class UndoCorrectionService implements UndoCorrectionServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private CreateDebtService $createDebtService,
-        private CreatePaymentService $createPaymentService,
+        private CreateDebtServiceInterface $createDebtService,
+        private CreatePaymentServiceInterface $createPaymentService,
         private GetLedgerServiceInterface $getLedgerService,
         private LedgerEntryMapper $ledgerEntryMapper,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -57,6 +63,10 @@ final readonly class UndoCorrectionService
              * 3. On recrée l'opération d'origine.
              */
             $customer = $original->getCustomer();
+
+            // L'opération rétablie garde la date de l'opération d'origine.
+            $occurredAt = ($original->getOccurredAt() ?? $original->getCreatedAt())?->format(DATE_ATOM);
+
             $entryResponse = match ($original->getType()) {
                 LedgerTypeEnum::DEBT => $this->createDebtService->create(
                     shop: $shop,
@@ -67,7 +77,7 @@ final readonly class UndoCorrectionService
                             'Rétablissement après annulation de correction (%s)',
                             $original->getAmountFormat(),
                         ),
-                        occurredAt: (new \DateTimeImmutable())->format(DATE_ATOM),
+                        occurredAt: $occurredAt,
                     ),
                 ),
                 LedgerTypeEnum::PAYMENT => $this->createPaymentService->create(
@@ -80,12 +90,15 @@ final readonly class UndoCorrectionService
                             'Rétablissement après annulation de correction (%s)',
                             $original->getAmountFormat(),
                         ),
-                        occurredAt: (new \DateTimeImmutable())->format(DATE_ATOM),
+                        occurredAt: $occurredAt,
                     ),
                 ),
             };
 
             $entry = $this->getLedgerService->getLedgerByUuid($entryResponse->uuid);
+
+            // dispatch l'annulation d'une correction de (dette ou paiement)
+            $this->eventDispatcher->dispatch(new LedgerCorrectionUndoneEvent($entry));
 
             return $this->ledgerEntryMapper->toResponse($entry);
         });

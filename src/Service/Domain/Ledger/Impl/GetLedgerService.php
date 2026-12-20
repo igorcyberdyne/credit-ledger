@@ -8,7 +8,7 @@ use App\Exception\Domain\Ledger\LedgerNotFoundException;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
 use Doctrine\ORM\EntityManagerInterface;
 
-readonly class GetLedgerService implements GetLedgerServiceInterface
+final readonly class GetLedgerService implements GetLedgerServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

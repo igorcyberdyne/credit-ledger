@@ -180,9 +180,7 @@ final class CustomerLedgerTimelineBuilder
             return null;
         }
 
-        return $entry
-            ->getCorrectedEntry()
-            ?->getAmountDecimal();
+        return $entry->getCorrectedEntry()?->getAmountDecimal();
     }
 
     private function previousUuid(LedgerEntry $entry): ?string
@@ -191,10 +189,7 @@ final class CustomerLedgerTimelineBuilder
             return null;
         }
 
-        return $entry
-            ->getCorrectedEntry()
-            ?->getUuid()
-            ->toRfc4122();
+        return $entry->getCorrectedEntry()?->getUuid()->toRfc4122();
     }
 
     private function previousType(LedgerEntry $entry): ?string
@@ -203,9 +198,6 @@ final class CustomerLedgerTimelineBuilder
             return null;
         }
 
-        return $entry
-            ->getCorrectedEntry()
-            ?->getType()
-            ->value;
+        return $entry->getCorrectedEntry()?->getType()->value;
     }
 }

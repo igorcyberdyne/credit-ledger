@@ -5,13 +5,13 @@ namespace App\Notification\Sms\Tools;
 use App\Entity\LedgerEntry;
 use App\Enum\CurrencyEnum;
 use App\Enum\Reminder\SmsReminderToneEnum;
-use App\Service\Domain\Customer\Impl\CustomerBalanceService;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\ValueObject\Money;
 
 final readonly class SmsTemplateBuilder
 {
     public function __construct(
-        private CustomerBalanceService $customerBalanceService,
+        private CustomerBalanceServiceInterface $customerBalanceService,
     ) {
     }
 

@@ -61,4 +61,9 @@ readonly class SmsMessageManager
     {
         $this->entityManager->flush();
     }
+
+    public function getSmsMessageByIdempotencyKey(string $idempotencyKey): ?SmsMessage
+    {
+        return $this->smsMessageRepository->findByIdempotencyKey($idempotencyKey);
+    }
 }

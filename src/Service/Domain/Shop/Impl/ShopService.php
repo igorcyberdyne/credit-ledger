@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace App\Service\Domain\Shop;
+namespace App\Service\Domain\Shop\Impl;
 
 use App\Dto\Command\Domain\UpdateShopCommand;
 use App\Entity\Shop;
 use App\Entity\User;
+use App\Service\Domain\Shop\Contracts\ShopServiceInterface;
 use App\Validator\ShopValidator;
 use Doctrine\ORM\EntityManagerInterface;
 
-final readonly class ShopService
+final readonly class ShopService implements ShopServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

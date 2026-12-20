@@ -7,16 +7,17 @@ use App\Dto\Response\Domain\Ledger\CustomerLedgerResponse;
 use App\Dto\Response\Domain\PaginationMetaResponse;
 use App\Entity\Shop;
 use App\Repository\LedgerEntryRepository;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\Service\Domain\Customer\Contracts\GetCustomerServiceInterface;
-use App\Service\Domain\Customer\Impl\CustomerBalanceService;
+use App\Service\Domain\Ledger\Contracts\GetCustomerLedgerServiceInterface;
 use App\Service\Domain\Ledger\CustomerLedgerTimelineBuilder;
 use Knp\Component\Pager\PaginatorInterface;
 
-readonly class GetCustomerLedgerService
+final readonly class GetCustomerLedgerService implements GetCustomerLedgerServiceInterface
 {
     public function __construct(
         private LedgerEntryRepository $ledgerRepository,
-        private CustomerBalanceService $customerBalanceService,
+        private CustomerBalanceServiceInterface $customerBalanceService,
         private PaginatorInterface $paginator,
         private GetCustomerServiceInterface $getCustomerService,
         private CustomerLedgerTimelineBuilder $timelineBuilder,

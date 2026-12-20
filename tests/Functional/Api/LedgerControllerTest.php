@@ -12,7 +12,7 @@ use App\Enum\LedgerTypeEnum;
 use App\Enum\PaymentMethodEnum;
 use App\Repository\CustomerRepository;
 use App\Repository\LedgerEntryRepository;
-use App\Service\Domain\Customer\Impl\CustomerBalanceService;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\Tests\Factory\CustomerFactory;
 use App\Tests\Factory\LedgerEntryFactory;
 use App\Tests\Factory\ShopFactory;
@@ -24,7 +24,7 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
 {
     private CustomerRepository $customerRepository;
     private LedgerEntryRepository $ledgerRepository;
-    private CustomerBalanceService $customerBalanceService;
+    private CustomerBalanceServiceInterface $customerBalanceService;
 
     private function findLedgerEntry(string $uuid, ?Shop $shop = null): LedgerEntry
     {
@@ -176,7 +176,7 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
 
         $this->customerRepository = $this->getEntityManager()->getRepository(Customer::class);
         $this->ledgerRepository = $this->getEntityManager()->getRepository(LedgerEntry::class);
-        $this->customerBalanceService = $this->getService(CustomerBalanceService::class);
+        $this->customerBalanceService = $this->getService(CustomerBalanceServiceInterface::class);
     }
 
     /**
@@ -879,6 +879,121 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
                 ],
             );
             $this->assertConflict();
+        });
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function testCannotCorrectACorrection(): void
+    {
+        $this->wrapInRollback(function (): void {
+            $customer = $this->createCustomer();
+
+            $entry = $this->createDebt(
+                $customer,
+                1000,
+                true
+            );
+
+            $correction = $this->correctLedgerEntry(
+                $entry->getUuid()->toRfc4122(),
+                [
+                    'amountInCents' => 1500,
+                ],
+                function (ApiResponse $response): array {
+                    $this->assertOk();
+
+                    return $response->apiSuccessResponse->data;
+                }
+            );
+
+            $this->correctLedgerEntry(
+                $correction['uuid'],
+                [
+                    'amountInCents' => 2000,
+                ],
+            );
+            $this->assertConflict();
+
+            /** @var Customer $customer */
+            $customer = $this->customerRepository->find($customer->getId());
+
+            // Le solde reste celui de la première correction.
+            self::assertSame(
+                1500,
+                $this->customerBalanceService->getBalanceInCents($customer),
+            );
+        });
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function testCanUpdateDescriptionAndDateOfACorrection(): void
+    {
+        $this->wrapInRollback(function (EntityManagerInterface $entityManager): void {
+            $customer = $this->createCustomer();
+
+            $entry = $this->createDebt(
+                $customer,
+                1000,
+                true
+            );
+
+            $correction = $this->correctLedgerEntry(
+                $entry->getUuid()->toRfc4122(),
+                [
+                    'amountInCents' => 1500,
+                ],
+                function (ApiResponse $response): array {
+                    $this->assertOk();
+
+                    return $response->apiSuccessResponse->data;
+                }
+            );
+
+            // Même montant : seules la description et la date changent.
+            $response = $this->correctLedgerEntry(
+                $correction['uuid'],
+                [
+                    'amountInCents' => 1500,
+                    'description' => 'Nouvelle description',
+                    'occurredAt' => '2026-07-13T10:00:00+00:00',
+                ],
+                function (ApiResponse $response): array {
+                    $this->assertOk();
+
+                    return $response->apiSuccessResponse->data;
+                }
+            );
+
+            // La correction est modifiée sur place.
+            self::assertSame($correction['uuid'], $response['uuid']);
+
+            $entityManager->clear();
+
+            $updated = $this->findLedgerEntry($correction['uuid']);
+            self::assertSame('Nouvelle description', $updated->getDescription());
+            self::assertSame(
+                (new \DateTimeImmutable('2026-07-13T10:00:00+00:00'))->getTimestamp(),
+                $updated->getOccurredAt()?->getTimestamp(),
+            );
+            self::assertTrue($updated->isCorrection());
+
+            /** @var Customer $customer */
+            $customer = $this->customerRepository->find($customer->getId());
+
+            self::assertSame(
+                1500,
+                $this->customerBalanceService->getBalanceInCents($customer),
+            );
+
+            // Aucune écriture supplémentaire : original, annulation, correction.
+            self::assertCount(
+                3,
+                $customer->getLedgerEntries()
+            );
         });
     }
 
