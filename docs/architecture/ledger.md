@@ -48,9 +48,10 @@ flowchart TB
 
 ### Règles appliquées avant toute modification
 Voir [Règles métier](../business/rules.md) :
-- une écriture annulée ne peut être ni annulée ni corrigée ;
-- le montant d'une correction ne peut pas être corrigé ;
-- seule la **dernière écriture active** du client peut être annulée ou corrigée (`LatestLedgerEntryGuard`, [ADR 0003](../adr/0003-only-latest-entry-editable.md)).
+- une écriture annulée, ou une écriture technique d'annulation, ne peut être ni annulée ni corrigée ;
+- le montant d'une correction ne peut pas être corrigé.
+
+Toute autre écriture peut être annulée ou corrigée, quelle que soit sa position dans l'historique ([ADR 0005](../adr/0005-any-active-entry-editable.md)).
 
 Ces refus renvoient une erreur **409**.
 
@@ -67,7 +68,7 @@ Ces refus renvoient une erreur **409**.
 - **Ordre** : ordre de saisie (`id DESC`), la plus récente en premier.
 - **Écritures techniques d'annulation** : exclues dans la requête, donc ni affichées ni comptées dans la pagination.
 - **Requêtes** : `reversal`, `correctedEntry` et `corrections` sont chargés dans la même requête que la page.
-- **Actions** : seule la dernière écriture active du client (calculée hors pagination) a `canReverse`, `canCorrect` ou `canCorrectAmount` à vrai.
+- **Actions** : elles dépendent de l'état de l'écriture, pas de sa position. Toute écriture active a `canReverse` à vrai.
   - `canCorrect` : la description et la date sont modifiables.
   - `canCorrectAmount` : le montant aussi (faux pour une correction).
 - **Date** : `occurredAt`, sinon `createdAt`.

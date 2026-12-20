@@ -22,4 +22,4 @@ Seules la description et la date d'une écriture peuvent être modifiées sur pl
 - L'historique complet reste disponible, et le solde reste la simple somme des écritures (`getBalance()`).
 - Le nombre d'écritures augmente : une correction en crée deux.
 - Les calculs doivent tenir compte des écritures annulées et de leurs annulations : la timeline les filtre, et `getOldestUnpaidDebtDate()` les ignore.
-- Il faut des règles pour éviter les enchaînements incohérents : pas de correction d'une correction, pas d'annulation d'une écriture déjà annulée, et seule la dernière écriture est modifiable ([ADR 0003](0003-only-latest-entry-editable.md)).
+- Il faut des règles pour éviter les enchaînements incohérents : pas de correction d'une correction, pas d'annulation d'une écriture déjà annulée ni d'une écriture d'annulation ([ADR 0005](0005-any-active-entry-editable.md)).

@@ -14,7 +14,7 @@ Chaque service métier de `Service/Domain/<Contexte>/` suit la même organisatio
 
 Comme chaque interface n'a qu'une implémentation, Symfony l'injecte automatiquement : aucune configuration n'est nécessaire.
 
-Les classes utilitaires qui ne sont pas des services métier à part entière restent sans interface : `CustomerLedgerTimelineBuilder`, `GetCustomersService`, `LatestLedgerEntryGuard`.
+Les classes utilitaires qui ne sont pas des services métier à part entière restent sans interface : `CustomerLedgerTimelineBuilder`, `GetCustomersService`.
 
 ## Options écartées
 - **Pas d'interface** : plus simple, mais incohérent avec l'existant, et les services `final` ne peuvent pas être simulés dans les tests.

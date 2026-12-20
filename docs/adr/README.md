@@ -8,8 +8,9 @@ Un ADR (*Architecture Decision Record*) garde la trace d'une décision structura
 |---|---|---|---|
 | [0001](0001-immutable-ledger.md) | Grand livre immuable | Accepté (documenté a posteriori) | 2026-12-20 |
 | [0002](0002-fifo-oldest-unpaid-debt.md) | Relances basées sur la plus ancienne dette impayée | Accepté | 2026-12-20 |
-| [0003](0003-only-latest-entry-editable.md) | Seule la dernière écriture active est modifiable | Accepté | 2026-12-20 |
+| [0003](0003-only-latest-entry-editable.md) | Seule la dernière écriture active est modifiable | Remplacé par 0005 | 2026-12-20 |
 | [0004](0004-service-contracts.md) | Interfaces de services dans `Contracts/` | Accepté | 2026-12-20 |
+| [0005](0005-any-active-entry-editable.md) | Toute écriture active est modifiable | Accepté | 2026-12-20 |
 
 ## Modèle
 

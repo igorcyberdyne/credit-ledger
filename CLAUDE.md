@@ -48,7 +48,7 @@ docker compose exec -T php php bin/console lint:container
 - Les réponses passent par `apiSuccess()` / `apiCreated()` (enveloppe `ApiSuccessResponse`, `skip_null_values`).
 - Les erreurs sont des exceptions dérivées de `Exception/Domain/BusinessException`. `ApiRestExceptionListener` les convertit en `{"error": {code, message, details}}`.
 
-**Services métier** (`Service/Domain/<Contexte>/`) : `Contracts/` contient les interfaces, et `Impl/` les implémentations `final readonly`, une par cas d'usage. Chaque interface n'a qu'une implémentation, et l'autowiring suffit ([ADR 0004](docs/adr/0004-service-contracts.md)). Les classes utilitaires (`CustomerLedgerTimelineBuilder`, `GetCustomersService`, `LatestLedgerEntryGuard`) n'ont pas d'interface.
+**Services métier** (`Service/Domain/<Contexte>/`) : `Contracts/` contient les interfaces, et `Impl/` les implémentations `final readonly`, une par cas d'usage. Chaque interface n'a qu'une implémentation, et l'autowiring suffit ([ADR 0004](docs/adr/0004-service-contracts.md)). Les classes utilitaires (`CustomerLedgerTimelineBuilder`, `GetCustomersService`) n'ont pas d'interface.
 
 **Grand livre** (`LedgerEntry`, détails dans `docs/architecture/ledger.md`) :
 - `DEBT` / `PAYMENT`, montant `amountInCents` entier positif. `Money` gère l'affichage dans la devise de la boutique.
@@ -75,7 +75,7 @@ Règles métier complètes et numérotées : `docs/business/rules.md`.
 
 **Grand livre**
 - Ne jamais modifier le montant d'une écriture enregistrée : annuler, puis créer une nouvelle écriture ([ADR 0001](docs/adr/0001-immutable-ledger.md)).
-- Seule la **dernière écriture active** d'un client peut être annulée ou corrigée, y compris pour une modification de la description ou de la date seule. Le contrôle passe par `LatestLedgerEntryGuard` (erreur 409), et la timeline applique la même règle via `findLatestActiveEntry()` ([ADR 0003](docs/adr/0003-only-latest-entry-editable.md)). Tout nouveau service qui modifie une écriture doit appeler ce contrôle.
+- Toute **écriture active** (ni annulée, ni écriture d'annulation) peut être annulée ou corrigée, quelle que soit sa position ([ADR 0005](docs/adr/0005-any-active-entry-editable.md), qui remplace l'ADR 0003). Les contrôles passent par `canBeReversed()` / `canCorrect()` de l'entité, et la timeline les reprend : tout nouveau service qui modifie une écriture doit les appeler.
 - Vérifier les règles **avant** toute modification de l'entité, pour ne jamais laisser une écriture à moitié modifiée quand une exception est levée.
 - Le montant d'une correction ne se corrige pas (`canCorrect()`). Une écriture annulée ne se modifie pas.
 - Une écriture créée par une correction ou une annulation de correction reprend la **date de l'écriture d'origine**, jamais la date du jour.

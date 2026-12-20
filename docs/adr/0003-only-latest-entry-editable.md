@@ -1,6 +1,6 @@
 # 0003. Seule la dernière écriture active est modifiable
 
-- **Statut** : Accepté (règle provisoire, « pour le moment »)
+- **Statut** : Remplacé par l'[ADR 0005](0005-any-active-entry-editable.md) (règle provisoire, abandonnée)
 - **Date** : 2026-12-20
 
 ## Contexte

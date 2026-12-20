@@ -16,15 +16,15 @@ Règles appliquées par l'API. Chaque règle indique où elle est mise en œuvre
 |---|---|---|---|
 | L1 | Un montant est toujours strictement positif. | `LedgerValidator`, `#[Assert\Positive]` | 422 |
 | L2 | Un montant enregistré n'est jamais modifié : on annule et on crée une nouvelle écriture ([ADR 0001](../adr/0001-immutable-ledger.md)). | `CorrectLedgerEntryService` | — |
-| L3 | Une écriture annulée ne peut être ni annulée ni corrigée. Une correction déjà annulée ne peut pas être annulée une seconde fois. | `canBeReversed()`, `ReverseLedgerEntryService`, `CorrectLedgerEntryService`, `UndoCorrectionService` | 409 |
-| L4 | Seule la **dernière écriture active** du client peut être annulée ou corrigée, y compris pour modifier la seule description ou la date ([ADR 0003](../adr/0003-only-latest-entry-editable.md)). | `LatestLedgerEntryGuard` | 409 |
+| L3 | Une écriture annulée, ou une écriture technique d'annulation, ne peut être ni annulée ni corrigée. Une correction déjà annulée ne peut pas être annulée une seconde fois. | `canBeReversed()`, `canCorrect()`, `ReverseLedgerEntryService`, `CorrectLedgerEntryService`, `UndoCorrectionService` | 409 |
+| L4 | Toute **écriture active** peut être annulée ou corrigée, quelle que soit sa position dans l'historique ([ADR 0005](../adr/0005-any-active-entry-editable.md)). | `canBeReversed()`, `canCorrect()` | — |
 | L5 | Le **montant** d'une correction ne peut pas être corrigé. Pour le changer, on annule la correction, puis on corrige l'écriture rétablie. | `canCorrect()`, `CorrectLedgerEntryService` | 409 |
 | L6 | La description et la date d'une correction restent modifiables. | `CorrectLedgerEntryService` | — |
 | L7 | Annuler une correction rétablit l'opération d'origine, avec son montant et sa date. | `UndoCorrectionService` | — |
 | L8 | Une correction conserve la date de l'écriture corrigée (ou celle envoyée avec la correction). | `CorrectLedgerEntryService` | — |
 | L9 | Le solde d'un client n'est jamais affiché négatif. | `getBalance()` (`max(0, …)`) | — |
 
-Exemple pour L4 : un client a deux dettes, A (la plus ancienne) puis B. Seule B peut être annulée ou corrigée. Une fois B annulée, A devient la dernière écriture active et peut à son tour être annulée ou corrigée.
+Exemple pour L4 : un client a deux dettes, A (la plus ancienne) puis B. A peut être corrigée sans toucher à B. La correction de A est une nouvelle écriture : elle apparaît en haut de la timeline, avec la date de A.
 
 ## Timeline
 
@@ -32,7 +32,7 @@ Exemple pour L4 : un client a deux dettes, A (la plus ancienne) puis B. Seule B 
 |---|---|
 | T1 | Les opérations sont affichées par ordre de saisie, la plus récente en premier. |
 | T2 | Les écritures techniques d'annulation ne sont jamais affichées ni comptées dans la pagination. |
-| T3 | Seule la dernière écriture active est proposée à la modification (`canReverse`, `canCorrect`, `canCorrectAmount`). |
+| T3 | Toute écriture active est proposée à la modification (`canReverse`, `canCorrect`), quelle que soit sa page. `canCorrectAmount` est faux pour une correction. |
 | T4 | Une écriture annulée, remplacée par une correction ou une correction annulée est affichée en gris avec un badge (« Annulée » ou « Corrigée »). |
 
 Détail des libellés : [Grand livre : timeline](../architecture/ledger.md#timeline-get-ledgerscustomersuuidledger).
