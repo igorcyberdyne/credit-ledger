@@ -109,6 +109,14 @@ Règles métier complètes et numérotées : `docs/business/rules.md`.
 - Pour une correction de bug, vérifier que le nouveau test **échoue sans la correction**, par exemple en mettant temporairement le fichier corrigé de côté avec `git stash push -- <fichier>`, puis `git stash pop`.
 - `make test-orphan-tests` exige que chaque `*Test.php` déclare une classe et au moins une méthode `test*` ou `#[Test]`. `make test-lost-dev-code` refuse `dump`, `var_dump` et `die` dans `src` et `tests`.
 
+## Commits
+
+- **Proposer la liste des commits** à chaque proposition de code, avant de commiter. Pour chaque commit, donner le titre, la description et les fichiers concernés. Attendre l'accord de l'utilisateur avant de lancer `git commit`.
+- **Titre et description obligatoires** : chaque commit a un titre court à l'impératif (en anglais, environ 70 caractères au plus) et, après une ligne vide, une description qui explique le pourquoi et le quoi, avec une puce par changement notable.
+- **Pas de ligne `Co-Authored-By`** ni d'autre mention d'attribution dans les commits et les descriptions de PR : l'auteur est l'utilisateur.
+- Un commit par sujet cohérent : par exemple, une correction de sécurité et une documentation ne vont pas dans le même commit.
+- Ne jamais réécrire l'historique (`--amend`, rebase, squash) ni pousser sans demande explicite.
+
 ## Avant de terminer une tâche
 
 1. `php-cs-fixer` (dry-run sur tout le projet) : rien à corriger.
