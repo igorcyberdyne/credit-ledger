@@ -16,7 +16,7 @@ Règles appliquées par l'API. Chaque règle indique où elle est mise en œuvre
 |---|---|---|---|
 | L1 | Un montant est toujours strictement positif. | `LedgerValidator`, `#[Assert\Positive]` | 422 |
 | L2 | Un montant enregistré n'est jamais modifié : on annule et on crée une nouvelle écriture ([ADR 0001](../adr/0001-immutable-ledger.md)). | `CorrectLedgerEntryService` | — |
-| L3 | Une écriture annulée ne peut être ni annulée ni corrigée. | `canBeReversed()`, `ReverseLedgerEntryService`, `CorrectLedgerEntryService` | 409 |
+| L3 | Une écriture annulée ne peut être ni annulée ni corrigée. Une correction déjà annulée ne peut pas être annulée une seconde fois. | `canBeReversed()`, `ReverseLedgerEntryService`, `CorrectLedgerEntryService`, `UndoCorrectionService` | 409 |
 | L4 | Seule la **dernière écriture active** du client peut être annulée ou corrigée, y compris pour modifier la seule description ou la date ([ADR 0003](../adr/0003-only-latest-entry-editable.md)). | `LatestLedgerEntryGuard` | 409 |
 | L5 | Le **montant** d'une correction ne peut pas être corrigé. Pour le changer, on annule la correction, puis on corrige l'écriture rétablie. | `canCorrect()`, `CorrectLedgerEntryService` | 409 |
 | L6 | La description et la date d'une correction restent modifiables. | `CorrectLedgerEntryService` | — |

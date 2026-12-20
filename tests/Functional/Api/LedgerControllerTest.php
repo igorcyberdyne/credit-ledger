@@ -10,9 +10,11 @@ use App\Entity\LedgerEntry;
 use App\Entity\Shop;
 use App\Enum\LedgerTypeEnum;
 use App\Enum\PaymentMethodEnum;
+use App\Exception\Domain\Ledger\LedgerEntryIsNotACorrectionException;
 use App\Repository\CustomerRepository;
 use App\Repository\LedgerEntryRepository;
 use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
+use App\Service\Domain\Ledger\Contracts\UndoCorrectionServiceInterface;
 use App\Tests\Factory\CustomerFactory;
 use App\Tests\Factory\LedgerEntryFactory;
 use App\Tests\Factory\ShopFactory;
@@ -1008,6 +1010,67 @@ final class LedgerControllerTest extends AuthenticatedApiTestCase
             /** @var Customer $customer */
             $customer = $this->customerRepository->find($customer->getId());
             self::assertSame(2000, $this->customerBalanceService->getBalanceInCents($customer));
+        });
+    }
+
+    /**
+     * Annuler une seconde fois une correction déjà annulée renvoie 409 (et non 500).
+     *
+     * @throws \Throwable
+     */
+    public function testCannotUndoACorrectionTwice(): void
+    {
+        $this->wrapInRollback(function (): void {
+            $customer = $this->createCustomer();
+
+            $entry = $this->createDebt($customer, 1000, true);
+
+            $correction = $this->correctLedgerEntry(
+                $entry->getUuid()->toRfc4122(),
+                ['amountInCents' => 1500],
+                function (ApiResponse $response): array {
+                    $this->assertOk();
+
+                    return $response->apiSuccessResponse->data;
+                }
+            );
+
+            $this->reverseLedgerEntry($correction['uuid'], function (): void {
+                $this->assertOk();
+            });
+
+            $this->reverseLedgerEntry($correction['uuid'], function (ApiResponse $response): void {
+                $this->assertConflict();
+                self::assertSame('Cette correction est déjà annulée.', $response->apiErrorResponse->message);
+            });
+
+            /** @var Customer $customer */
+            $customer = $this->customerRepository->find($customer->getId());
+            self::assertSame(1000, $this->customerBalanceService->getBalanceInCents($customer));
+        });
+    }
+
+    /**
+     * Le service refuse d'annuler comme une correction une écriture qui n'en est pas une (409).
+     * Le contrôleur n'y aiguille que les corrections : ce cas n'est atteignable qu'en appel direct.
+     *
+     * @throws \Throwable
+     */
+    public function testUndoCorrectionServiceRejectsAnEntryThatIsNotACorrection(): void
+    {
+        $this->wrapInRollback(function (): void {
+            $customer = $this->createCustomer();
+            $entry = $this->createDebt($customer, 1000, true);
+
+            /** @var UndoCorrectionServiceInterface $undoCorrectionService */
+            $undoCorrectionService = $this->getService(UndoCorrectionServiceInterface::class);
+
+            try {
+                $undoCorrectionService->undo($this->shop, $entry->getUuid()->toRfc4122());
+                self::fail('Une exception était attendue.');
+            } catch (LedgerEntryIsNotACorrectionException $exception) {
+                self::assertSame(409, $exception->getHttpStatus());
+            }
         });
     }
 

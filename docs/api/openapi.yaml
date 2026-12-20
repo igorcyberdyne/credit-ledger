@@ -533,8 +533,8 @@ paths:
         '404': { $ref: '#/components/responses/LedgerNotFound' }
         '409':
           description: |
-            Écriture déjà annulée, écriture d'annulation, ou écriture qui n'est pas la dernière
-            écriture active du client.
+            Écriture déjà annulée, écriture d'annulation, correction déjà annulée, ou écriture
+            qui n'est pas la dernière écriture active du client.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -551,14 +551,13 @@ paths:
                       code: '###'
                       message: "Cette écriture ne peut pas être annulée."
                       details: []
+                correctionAlreadyUndone:
+                  value:
+                    error:
+                      code: '###'
+                      message: "Cette correction est déjà annulée."
+                      details: []
         '422': { $ref: '#/components/responses/ValidationError' }
-        '500':
-          description: |
-            ⚠️ Correction déjà annulée (`Cette correction est déjà annulée.`). Ce refus devrait
-            renvoyer 409 : `LedgerEntryException` n'a pas de statut HTTP.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
 
   /api/ledgers/{uuid}/correct:
     post:
