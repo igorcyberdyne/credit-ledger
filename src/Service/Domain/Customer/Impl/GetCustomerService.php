@@ -15,16 +15,6 @@ readonly class GetCustomerService implements GetCustomerServiceInterface
     ) {
     }
 
-    public function getCustomerByUuid(string $uuid): Customer
-    {
-        $customer = $this->entityManager->getRepository(Customer::class)->findOneBy(['uuid' => $uuid]);
-        if (!$customer instanceof Customer) {
-            throw new CustomerNotFoundException();
-        }
-
-        return $customer;
-    }
-
     public function getCustomerByUuidAndShop(string $uuid, Shop $shop): Customer
     {
         $customer = $this->entityManager->getRepository(Customer::class)->findOneBy(['uuid' => $uuid, 'shop' => $shop]);
