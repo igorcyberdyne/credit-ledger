@@ -18,7 +18,10 @@ final readonly class CustomerLedgerItemResponse
         public ?string $correctedEntryUuid,
         public ?string $previousAmount,
         public bool $canReverse,
+        /** Ouvre la correction : la description et la date sont modifiables. */
         public bool $canCorrect,
+        /** Le montant peut aussi être corrigé (faux pour une correction). */
+        public bool $canCorrectAmount,
         public string $icon,
         public string $color,
         public ?string $badge,

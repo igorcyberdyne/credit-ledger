@@ -16,6 +16,7 @@ use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
 use App\Service\Domain\Ledger\Contracts\CreatePaymentServiceInterface;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
 use App\Service\Domain\Ledger\Contracts\UndoCorrectionServiceInterface;
+use App\Service\Domain\Ledger\LatestLedgerEntryGuard;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -28,6 +29,7 @@ final readonly class UndoCorrectionService implements UndoCorrectionServiceInter
         private GetLedgerServiceInterface $getLedgerService,
         private LedgerEntryMapper $ledgerEntryMapper,
         private EventDispatcherInterface $eventDispatcher,
+        private LatestLedgerEntryGuard $latestLedgerEntryGuard,
     ) {
     }
 
@@ -44,6 +46,11 @@ final readonly class UndoCorrectionService implements UndoCorrectionServiceInter
         if (null !== $correctedEntry->getReversal()) {
             throw new LedgerEntryException('Cette correction est déjà annulée.');
         }
+
+        $this->latestLedgerEntryGuard->assertIsLatestActiveEntry(
+            $correctedEntry,
+            'Seule la dernière opération du client peut être annulée.',
+        );
 
         return $this->entityManager->wrapInTransaction(function () use ($shop, $correctedEntry): LedgerEntryResponse {
             /**

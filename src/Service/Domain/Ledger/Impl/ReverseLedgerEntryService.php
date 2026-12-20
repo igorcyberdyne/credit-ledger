@@ -10,6 +10,7 @@ use App\Exception\Domain\Ledger\LedgerEntryCannotBeReversedException;
 use App\Mapper\LedgerEntryMapper;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
 use App\Service\Domain\Ledger\Contracts\ReverseLedgerEntryServiceInterface;
+use App\Service\Domain\Ledger\LatestLedgerEntryGuard;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -20,6 +21,7 @@ final readonly class ReverseLedgerEntryService implements ReverseLedgerEntryServ
         private LedgerEntryMapper $ledgerEntryMapper,
         private GetLedgerServiceInterface $getLedgerService,
         private EventDispatcherInterface $eventDispatcher,
+        private LatestLedgerEntryGuard $latestLedgerEntryGuard,
     ) {
     }
 
@@ -33,6 +35,11 @@ final readonly class ReverseLedgerEntryService implements ReverseLedgerEntryServ
         if (!$ledgerEntry->canBeReversed()) {
             throw new LedgerEntryCannotBeReversedException('Cette écriture ne peut pas être annulée.');
         }
+
+        $this->latestLedgerEntryGuard->assertIsLatestActiveEntry(
+            $ledgerEntry,
+            'Seule la dernière opération du client peut être annulée.',
+        );
 
         return $this->entityManager->wrapInTransaction(
             function () use ($shop, $ledgerEntry, $command): LedgerEntryResponse {

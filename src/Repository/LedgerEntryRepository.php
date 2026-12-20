@@ -134,10 +134,47 @@ class LedgerEntryRepository extends ServiceEntityRepository
         );
     }
 
+    /**
+     * Historique affiché dans la timeline, par ordre de saisie (le plus récent en premier).
+     *
+     * Les écritures techniques d'annulation sont exclues dans la requête, pour que
+     * la pagination (nombre d'éléments par page, total) ne compte que les lignes
+     * affichées. Les liens utilisés par la timeline sont chargés dans la même
+     * requête pour éviter une requête par ligne.
+     */
     public function createCustomerHistoryQueryBuilder(
         Customer $customer,
     ): QueryBuilder {
-        return $this->createCustomerQueryBuilder($customer)->orderBy('l.id', 'DESC');
+        return $this->createCustomerQueryBuilder($customer)
+            ->andWhere('l.originalEntry IS NULL')
+            ->leftJoin('l.reversal', 'reversal')
+            ->addSelect('reversal')
+            ->leftJoin('l.correctedEntry', 'correctedEntry')
+            ->addSelect('correctedEntry')
+            ->leftJoin('l.corrections', 'corrections')
+            ->addSelect('corrections')
+            ->orderBy('l.id', 'DESC');
+    }
+
+    /**
+     * Dernière écriture saisie encore active (ni annulée, ni écriture d'annulation).
+     *
+     * C'est la seule écriture que la timeline rend modifiable.
+     */
+    public function findLatestActiveEntry(Customer $customer): ?LedgerEntry
+    {
+        /** @var ?LedgerEntry $entry */
+        $entry = $this->createCustomerQueryBuilder($customer)
+            ->leftJoin('l.reversal', 'reversal')
+            ->addSelect('reversal')
+            ->andWhere('l.originalEntry IS NULL')
+            ->andWhere('reversal.id IS NULL')
+            ->orderBy('l.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $entry;
     }
 
     /**

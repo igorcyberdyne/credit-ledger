@@ -16,6 +16,7 @@ use App\Service\Domain\Ledger\Contracts\CorrectLedgerEntryServiceInterface;
 use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
 use App\Service\Domain\Ledger\Contracts\CreatePaymentServiceInterface;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
+use App\Service\Domain\Ledger\LatestLedgerEntryGuard;
 use App\Tools\DateFormatter;
 use App\ValueObject\Money;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,6 +31,7 @@ final readonly class CorrectLedgerEntryService implements CorrectLedgerEntryServ
         private GetLedgerServiceInterface $getLedgerService,
         private LedgerEntryMapper $ledgerEntryMapper,
         private EventDispatcherInterface $eventDispatcher,
+        private LatestLedgerEntryGuard $latestLedgerEntryGuard,
     ) {
     }
 
@@ -46,6 +48,12 @@ final readonly class CorrectLedgerEntryService implements CorrectLedgerEntryServ
         if ($ledgerEntry->isCancelled()) {
             throw new LedgerEntryCannotBeCorrectedException('Cette écriture est annulée et ne peut plus être corrigée.');
         }
+
+        // S'applique aussi à la seule modification de la description ou de la date.
+        $this->latestLedgerEntryGuard->assertIsLatestActiveEntry(
+            $ledgerEntry,
+            'Seule la dernière opération du client peut être corrigée.',
+        );
 
         $amountChanged = $ledgerEntry->getAmountInCents() != $command->amountInCents;
 
