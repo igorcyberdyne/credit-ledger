@@ -3,6 +3,8 @@
 namespace App\DataFixtures;
 
 use App\Entity\Shop;
+use App\Enum\CurrencyEnum;
+use App\Enum\ShopTypeEnum;
 use Doctrine\Persistence\ObjectManager;
 
 final class ShopFixtures extends BaseFixtures
@@ -10,22 +12,30 @@ final class ShopFixtures extends BaseFixtures
     public const string SHOP_BALTO = 'shop.balto';
     public const string SHOP_NONO = 'shop.nono';
 
+    public const string SHOP_BALTO_NAME = 'Le Balto';
+    public const string SHOP_NONO_NAME = 'Chez Nono';
+
     public function load(ObjectManager $manager): void
     {
         $shops = [
             [
-                'name' => 'Le Balto',
-                'slug' => 'le-balto',
+                // Bar-tabac : petites consommations quotidiennes, relances SMS actives.
+                'name' => self::SHOP_BALTO_NAME,
                 'address' => '12 rue Victor Hugo',
                 'postalCode' => '75011',
                 'city' => 'Paris',
+                'phone' => '+33143570000',
+                'type' => ShopTypeEnum::BUSINESS,
             ],
             [
-                'name' => 'Chez Nono',
-                'slug' => 'chez-nono',
+                // Épicerie de quartier tenue par son propriétaire : courses plus importantes,
+                // relances configurées mais SMS désactivés.
+                'name' => self::SHOP_NONO_NAME,
                 'address' => '5 avenue de la République',
                 'postalCode' => '69003',
                 'city' => 'Lyon',
+                'phone' => '+33478600000',
+                'type' => ShopTypeEnum::INDIVIDUAL,
             ],
         ];
 
@@ -34,7 +44,12 @@ final class ShopFixtures extends BaseFixtures
                 ->setName($data['name'])
                 ->setAddress($data['address'])
                 ->setPostalCode($data['postalCode'])
-                ->setCity($data['city']);
+                ->setCity($data['city'])
+                ->setCountry('France')
+                ->setPhone($data['phone'])
+                ->setTimezone('Europe/Paris')
+                ->setCurrency(CurrencyEnum::EURO)
+                ->setType($data['type']);
 
             $manager->persist($shop);
 

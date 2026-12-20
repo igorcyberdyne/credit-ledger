@@ -13,7 +13,11 @@ use Doctrine\Persistence\ObjectManager;
 final class CustomerFixtures extends BaseFixtures implements DependentFixtureInterface
 {
     public const string CUSTOMER_REFERENCE_PREFIX = 'customer.';
+    /** Clients nommés (10) et générés (100), tous avec un téléphone. */
     public const int CUSTOMER_COUNT = 110;
+    /** Clients aléatoires ajoutés ensuite : 30 % sans téléphone, 5 % archivés. */
+    public const int RANDOM_CUSTOMER_COUNT = 100;
+    public const int TOTAL_CUSTOMER_COUNT = self::CUSTOMER_COUNT + self::RANDOM_CUSTOMER_COUNT;
 
     public function load(ObjectManager $manager): void
     {
@@ -81,7 +85,7 @@ final class CustomerFixtures extends BaseFixtures implements DependentFixtureInt
          * 100 clients aléatoires
          */
 
-        for ($i = 0; $i < 100; ++$i) {
+        for ($i = 0; $i < self::RANDOM_CUSTOMER_COUNT; ++$i) {
             $customer = (new Customer())
                 ->setShop($this->faker->randomElement($shops))
                 ->setFirstname($this->faker->firstName())

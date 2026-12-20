@@ -19,6 +19,9 @@ API REST de « cahier de crédit » pour commerçants : chaque boutique suit les
   - « Authorize » : coller le `token` renvoyé par `POST /api/login` pour tester les endpoints protégés.
   - `tests/Controller/ApiDocControllerTest.php` échoue si une route de l'API manque dans la spec, ou si la spec décrit une route qui n'existe pas.
 
+### Développement
+- [Jeu de données (fixtures)](development/fixtures.md) : boutiques, comptes, profils de clients, grand livre et règles de relance.
+
 ### Décisions d'architecture (ADR)
 - [Index et modèle](adr/README.md)
 - [0001 : Grand livre immuable](adr/0001-immutable-ledger.md)
