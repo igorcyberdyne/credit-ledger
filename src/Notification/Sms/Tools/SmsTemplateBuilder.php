@@ -4,6 +4,7 @@ namespace App\Notification\Sms\Tools;
 
 use App\Entity\LedgerEntry;
 use App\Enum\CurrencyEnum;
+use App\Enum\LedgerTypeEnum;
 use App\Enum\Reminder\SmsReminderToneEnum;
 use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\ValueObject\Money;
@@ -68,6 +69,83 @@ final readonly class SmsTemplateBuilder
             $amount,
             $shop->getName(),
             $this->money($balance, $shop->getCurrency()),
+        );
+    }
+
+    /**
+     * Événementiel : annulation d'une dette ou d'un paiement.
+     *
+     * @param LedgerEntry $cancelledEntry l'écriture annulée (et non l'écriture d'annulation)
+     */
+    public function ledgerReversed(LedgerEntry $cancelledEntry): string
+    {
+        $customer = $cancelledEntry->getCustomer();
+        $shop = $cancelledEntry->getShop();
+
+        return sprintf(
+            'Bonjour %s, %s de %s chez %s a été annulé%s. Solde actuel : %s.',
+            $customer->getFirstName(),
+            $this->operationLabel($cancelledEntry),
+            $cancelledEntry->getAmountFormat(),
+            $shop->getName(),
+            LedgerTypeEnum::DEBT === $cancelledEntry->getType() ? 'e' : '',
+            $this->balance($cancelledEntry),
+        );
+    }
+
+    /**
+     * Événementiel : correction du montant d'une dette ou d'un paiement.
+     *
+     * @param LedgerEntry $originalEntry l'écriture corrigée
+     * @param LedgerEntry $correction    la nouvelle écriture qui la remplace
+     */
+    public function ledgerCorrected(LedgerEntry $originalEntry, LedgerEntry $correction): string
+    {
+        $customer = $originalEntry->getCustomer();
+        $shop = $originalEntry->getShop();
+
+        return sprintf(
+            'Bonjour %s, %s de %s chez %s a été corrigé%s à %s. Solde actuel : %s.',
+            $customer->getFirstName(),
+            $this->operationLabel($originalEntry),
+            $originalEntry->getAmountFormat(),
+            $shop->getName(),
+            LedgerTypeEnum::DEBT === $originalEntry->getType() ? 'e' : '',
+            $correction->getAmountFormat(),
+            $this->balance($originalEntry),
+        );
+    }
+
+    /**
+     * Événementiel : annulation d'une correction, l'opération d'origine est rétablie.
+     *
+     * @param LedgerEntry $restoredEntry l'écriture qui rétablit l'opération d'origine
+     */
+    public function ledgerCorrectionUndone(LedgerEntry $restoredEntry): string
+    {
+        $customer = $restoredEntry->getCustomer();
+        $shop = $restoredEntry->getShop();
+
+        return sprintf(
+            'Bonjour %s, la correction de %s chez %s a été annulée : montant rétabli à %s. Solde actuel : %s.',
+            $customer->getFirstName(),
+            $this->operationLabel($restoredEntry),
+            $shop->getName(),
+            $restoredEntry->getAmountFormat(),
+            $this->balance($restoredEntry),
+        );
+    }
+
+    private function operationLabel(LedgerEntry $ledgerEntry): string
+    {
+        return LedgerTypeEnum::DEBT === $ledgerEntry->getType() ? 'votre dette' : 'votre paiement';
+    }
+
+    private function balance(LedgerEntry $ledgerEntry): string
+    {
+        return $this->money(
+            $this->customerBalanceService->getBalanceInCents($ledgerEntry->getCustomer()),
+            $ledgerEntry->getShop()->getCurrency(),
         );
     }
 
