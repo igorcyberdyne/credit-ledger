@@ -8,11 +8,12 @@ use App\Entity\Shop;
 use App\Event\Domain\DebtCreatedEvent;
 use App\Mapper\LedgerEntryMapper;
 use App\Service\Domain\Customer\Contracts\GetCustomerServiceInterface;
+use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
 use App\Validator\LedgerValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
-readonly class CreateDebtService
+final readonly class CreateDebtService implements CreateDebtServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -27,13 +28,14 @@ readonly class CreateDebtService
         Shop $shop,
         string $customerUuid,
         CreateDebtCommand $command,
+        bool $isPureDebt = false,
     ): LedgerEntryResponse {
         $customer = $this->getCustomerService->getCustomerByUuidAndShop($customerUuid, $shop);
 
         $this->validator->validateDebt($command);
 
         return $this->entityManager->wrapInTransaction(
-            function () use ($shop, $customer, $command): LedgerEntryResponse {
+            function () use ($isPureDebt, $shop, $customer, $command): LedgerEntryResponse {
                 $ledgerEntry = $this->ledgerEntryMapper->fromCreateDebtCommand($customer, $command);
                 $ledgerEntry->setShop($shop);
 
@@ -47,7 +49,9 @@ readonly class CreateDebtService
 
                 $this->entityManager->flush();
 
-                $this->eventDispatcher->dispatch(new DebtCreatedEvent($ledgerEntry));
+                if ($isPureDebt) {
+                    $this->eventDispatcher->dispatch(new DebtCreatedEvent($ledgerEntry));
+                }
 
                 return $this->ledgerEntryMapper->toResponse($ledgerEntry);
             }

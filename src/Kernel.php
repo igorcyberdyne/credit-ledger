@@ -16,4 +16,13 @@ class Kernel extends BaseKernel
     {
         return ['prod', 'dev', 'test'];
     }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        if ($this->booted) {
+            date_default_timezone_set('UTC');
+        }
+    }
 }

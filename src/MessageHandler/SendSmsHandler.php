@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\MessageHandler;
 
 use App\Entity\SmsMessage;
 use App\Enum\Reminder\SmsMessageStatusEnum;
 use App\Manager\SmsMessageManager;
+use App\Manager\SmsReminderManager;
 use App\Notification\Sms\SmsMessageCommand;
 use App\Notification\Sms\SmsSenderInterface;
 use Psr\Log\LoggerInterface;
@@ -16,6 +19,7 @@ final readonly class SendSmsHandler
     public function __construct(
         private SmsSenderInterface $smsSender,
         private SmsMessageManager $smsMessageManager,
+        private SmsReminderManager $smsReminderManager,
         private LoggerInterface $logger,
     ) {
     }
@@ -25,16 +29,28 @@ final readonly class SendSmsHandler
      */
     public function __invoke(SmsMessageCommand $command): void
     {
-        $smsMessage = $this->smsMessageManager->getSmsMessageByUuid($command->smsMessageId);
+        $smsMessage = $this->smsMessageManager->getSmsMessageByUuid(
+            $command->smsMessageId
+        );
 
         if (!$smsMessage instanceof SmsMessage) {
-            $this->logger->error('Sms message not found', ['smsMessageId' => $command->smsMessageId]);
+            $this->logger->error('SMS message not found.', [
+                'smsMessageId' => $command->smsMessageId,
+            ]);
 
             return;
         }
 
-        // Ne jamais renvoyer un SMS déjà envoyé ou annulé.
-        if (in_array($smsMessage->getStatus(), [SmsMessageStatusEnum::SENT, SmsMessageStatusEnum::PROCESSING, SmsMessageStatusEnum::CANCELLED], true)) {
+        // Ne pas traiter les SMS déjà envoyés, en cours ou annulés.
+        if (in_array(
+            $smsMessage->getStatus(),
+            [
+                SmsMessageStatusEnum::SENT,
+                SmsMessageStatusEnum::PROCESSING,
+                SmsMessageStatusEnum::CANCELLED,
+            ],
+            true
+        )) {
             $this->logger->debug('SMS sending skipped.', [
                 'smsMessageId' => $command->smsMessageId,
                 'status' => $smsMessage->getStatus()?->value,
@@ -43,55 +59,78 @@ final readonly class SendSmsHandler
             return;
         }
 
+        // 1. Enregistrer le début de la tentative.
+        $smsMessage
+            ->setStatus(SmsMessageStatusEnum::PROCESSING)
+            ->setAttemptCount($smsMessage->getAttemptCount() + 1)
+            ->setSentAt(null)
+            ->setErrorMessage(null);
+
+        // Aucun appel fournisseur si cette sauvegarde échoue.
+        $this->smsMessageManager->flush();
+
+        // 2. Appel fournisseur pour envoyer le SMS.
         try {
-            // Save begin of attempt
-            $smsMessage
-                ->setStatus(SmsMessageStatusEnum::PROCESSING)
-                ->setAttemptCount($smsMessage->getAttemptCount() + 1)
-                ->setSentAt(null)
-                ->setErrorMessage(null);
+            $result = $this->smsSender->send(
+                $smsMessage->getPhoneNumber(),
+                $smsMessage->getContent()
+            );
 
-            $this->smsMessageManager->flush();
-
-            // Call provider API Rest
-            $result = $this->smsSender->send($smsMessage->getPhoneNumber(), $smsMessage->getContent());
             if (!$result->success) {
-                $smsMessage->setStatus($result->getStatus());
-
                 throw new \RuntimeException($result->errorMessage ?? 'SMS provider returned an unknown error.');
             }
-
-            // Save end of attempt
-            $smsMessage
-                ->setStatus(SmsMessageStatusEnum::SENT)
-                ->setSentAt(new \DateTimeImmutable())
-                ->setProviderMessageId($result->providerMessageId)
-                ->setErrorMessage(null);
-
-            $this->smsMessageManager->flush();
-
-            $this->logger->debug('SMS successfully sent.', [
-                'smsMessageId' => $smsMessage->getUuid()->toRfc4122(),
-                'providerMessageId' => $result->providerMessageId,
-                'attemptCount' => $smsMessage->getAttemptCount(),
-            ]);
         } catch (\Throwable $exception) {
-            $status = $smsMessage->getStatus();
-            $smsMessage
-                ->setStatus(SmsMessageStatusEnum::PROCESSING === $status ? SmsMessageStatusEnum::FAILED : $status)
-                ->setErrorMessage($exception->getMessage());
+            $this->handleSendingFailure($smsMessage, $exception);
 
-            $this->smsMessageManager->flush();
-
-            $this->logger->error('SMS sending failed.', [
-                'smsMessageId' => $smsMessage->getUuid()->toRfc4122(),
-                'attemptCount' => $smsMessage->getAttemptCount(),
-                'error' => $exception->getMessage(),
-            ]);
-
-            // Important : Messenger doit recevoir l'exception
-            // pour déclencher sa stratégie de retry.
             throw $exception;
         }
+
+        // 3. Confirmer l'envoi.
+        $sentAt = new \DateTimeImmutable();
+
+        $smsMessage
+            ->setStatus(SmsMessageStatusEnum::SENT)
+            ->setSentAt($sentAt)
+            ->setProviderMessageId($result->providerMessageId)
+            ->setErrorMessage(null);
+
+        // 4. Mettre à jour le cycle de rappel, si le SMS en dépend.
+        $cycle = $smsMessage->getCycle();
+        if (null !== $cycle) {
+            $this->smsReminderManager->onReminderSent($cycle, $sentAt);
+        }
+
+        // Sauvegarder ensemble le SMS et le cycle.
+        $this->smsMessageManager->flush();
+
+        $this->logger->info('SMS successfully sent.', [
+            'smsMessageId' => $smsMessage->getUuid()->toRfc4122(),
+            'providerMessageId' => $result->providerMessageId,
+            'attemptCount' => $smsMessage->getAttemptCount(),
+        ]);
+    }
+
+    private function handleSendingFailure(
+        SmsMessage $smsMessage,
+        \Throwable $exception,
+    ): void {
+        $smsMessage
+            ->setStatus(SmsMessageStatusEnum::FAILED)
+            ->setErrorMessage($exception->getMessage());
+
+        try {
+            $this->smsMessageManager->flush();
+        } catch (\Throwable $persistenceException) {
+            $this->logger->critical('Unable to persist SMS sending failure.', [
+                'smsMessageId' => $smsMessage->getUuid()->toRfc4122(),
+                'error' => $persistenceException->getMessage(),
+            ]);
+        }
+
+        $this->logger->error('SMS sending failed.', [
+            'smsMessageId' => $smsMessage->getUuid()->toRfc4122(),
+            'attemptCount' => $smsMessage->getAttemptCount(),
+            'error' => $exception->getMessage(),
+        ]);
     }
 }

@@ -10,6 +10,7 @@ use App\Entity\Shop;
 use App\Enum\CustomerStatusEnum;
 use App\Exception\Domain\Customer\CustomerNotFoundException;
 use App\Mapper\CustomerMapper;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 use App\Service\Domain\Customer\Contracts\CustomerServiceInterface;
 use App\Service\Domain\Customer\Contracts\GetCustomerServiceInterface;
 use App\Tools\TaskExecutorInterface;
@@ -22,7 +23,7 @@ readonly class CustomerService implements CustomerServiceInterface
         private EntityManagerInterface $entityManager,
         private CustomerValidator $customerValidator,
         private CustomerMapper $customerMapper,
-        private CustomerBalanceService $customerBalanceService,
+        private CustomerBalanceServiceInterface $customerBalanceService,
         private GetCustomerServiceInterface $getCustomerService,
         private TaskExecutorInterface $taskExecutor,
     ) {
@@ -103,14 +104,16 @@ readonly class CustomerService implements CustomerServiceInterface
      * @throws \Throwable
      */
     public function update(
+        Shop $shop,
         UpdateCustomerCommand $command,
         string $customerUuid,
     ): CustomerResponse {
         return $this
             ->taskExecutor
             ->configure(
-                function () use ($customerUuid, $command) {
-                    $customer = $this->getCustomerService->getCustomerByUuid($customerUuid);
+                function () use ($shop, $customerUuid, $command) {
+                    // Le client doit appartenir à la boutique de l'utilisateur.
+                    $customer = $this->getCustomerService->getCustomerByUuidAndShop($customerUuid, $shop);
 
                     $this->customerValidator->validateUpdate($customer, $command);
 
@@ -126,9 +129,11 @@ readonly class CustomerService implements CustomerServiceInterface
     }
 
     public function archive(
+        Shop $shop,
         string $customerUuid,
     ): void {
-        $customer = $this->getCustomerService->getCustomerByUuid($customerUuid);
+        // Le client doit appartenir à la boutique de l'utilisateur.
+        $customer = $this->getCustomerService->getCustomerByUuidAndShop($customerUuid, $shop);
 
         $customer->setStatus(CustomerStatusEnum::ARCHIVED);
 

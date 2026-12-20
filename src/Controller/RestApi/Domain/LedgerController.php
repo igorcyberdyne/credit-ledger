@@ -9,13 +9,13 @@ use App\Dto\Command\Domain\Ledger\CreatePaymentCommand;
 use App\Dto\Command\Domain\Ledger\ReverseLedgerEntryCommand;
 use App\Dto\Criteria\Customer\PaginationCriteria;
 use App\Mapper\LedgerEntryMapper;
+use App\Service\Domain\Ledger\Contracts\CorrectLedgerEntryServiceInterface;
+use App\Service\Domain\Ledger\Contracts\CreateDebtServiceInterface;
+use App\Service\Domain\Ledger\Contracts\CreatePaymentServiceInterface;
+use App\Service\Domain\Ledger\Contracts\GetCustomerLedgerServiceInterface;
 use App\Service\Domain\Ledger\Contracts\GetLedgerServiceInterface;
-use App\Service\Domain\Ledger\Impl\CorrectLedgerEntryService;
-use App\Service\Domain\Ledger\Impl\CreateDebtService;
-use App\Service\Domain\Ledger\Impl\CreatePaymentService;
-use App\Service\Domain\Ledger\Impl\GetCustomerLedgerService;
-use App\Service\Domain\Ledger\Impl\ReverseLedgerEntryService;
-use App\Service\Domain\Ledger\Impl\UndoCorrectionService;
+use App\Service\Domain\Ledger\Contracts\ReverseLedgerEntryServiceInterface;
+use App\Service\Domain\Ledger\Contracts\UndoCorrectionServiceInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -28,11 +28,11 @@ final class LedgerController extends ApiController
 {
     public function __construct(
         private readonly GetLedgerServiceInterface $getLedgerService,
-        private readonly GetCustomerLedgerService $getCustomerLedgerService,
-        private readonly CreateDebtService $createDebtService,
-        private readonly CreatePaymentService $createPaymentService,
-        private readonly ReverseLedgerEntryService $reverseLedgerEntryService,
-        private readonly CorrectLedgerEntryService $correctLedgerEntryService,
+        private readonly GetCustomerLedgerServiceInterface $getCustomerLedgerService,
+        private readonly CreateDebtServiceInterface $createDebtService,
+        private readonly CreatePaymentServiceInterface $createPaymentService,
+        private readonly ReverseLedgerEntryServiceInterface $reverseLedgerEntryService,
+        private readonly CorrectLedgerEntryServiceInterface $correctLedgerEntryService,
     ) {
     }
 
@@ -77,6 +77,7 @@ final class LedgerController extends ApiController
                 $this->getShop(),
                 $customerUuid,
                 $command,
+                true
             )
         );
     }
@@ -92,6 +93,7 @@ final class LedgerController extends ApiController
                 $this->getShop(),
                 $customerUuid,
                 $command,
+                true
             ),
         );
     }
@@ -101,7 +103,7 @@ final class LedgerController extends ApiController
         string $uuid,
         #[MapRequestPayload]
         ReverseLedgerEntryCommand $command,
-        UndoCorrectionService $undoCorrectionService,
+        UndoCorrectionServiceInterface $undoCorrectionService,
     ): JsonResponse {
         $ledgerEntry = $this->getLedgerService->getLedgerByUuidAndShop($uuid, $this->getShop());
 

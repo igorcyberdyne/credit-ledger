@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Tests\Service\Domain\Onboarding;
+namespace App\Tests\Service\Domain\Onboarding\Impl;
 
 use App\Dto\Command\Domain\OnboardingCommand;
 use App\Exception\Domain\CountryException;
 use App\Exception\Domain\OnboardingException;
 use App\Service\CountryService;
-use App\Service\Domain\Onboarding\OnboardingService;
+use App\Service\Domain\Onboarding\Impl\OnboardingService;
 use App\Tests\Tools\BasicTestCase;
 
 class OnboardingServiceTest extends BasicTestCase

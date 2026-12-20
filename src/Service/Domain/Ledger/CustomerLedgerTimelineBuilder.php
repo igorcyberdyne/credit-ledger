@@ -14,66 +14,54 @@ final class CustomerLedgerTimelineBuilder
     /**
      * Construit la timeline métier affichée dans l'application.
      *
-     * Les écritures techniques de reverse ne sont jamais exposées.
+     * Les écritures techniques d'annulation ne sont jamais exposées. La requête
+     * de l'historique les exclut déjà ; le filtre ci-dessous protège les autres appelants.
      *
      * @param iterable<LedgerEntry> $entries
+     * @param string|null           $editableEntryUuid UUID de la seule écriture modifiable :
+     *                                                 la dernière écriture active du client
+     *                                                 (LedgerEntryRepository::findLatestActiveEntry),
+     *                                                 calculée hors pagination
      *
      * @return CustomerLedgerItemResponse[]
      */
-    public function build(iterable $entries): array
+    public function build(iterable $entries, ?string $editableEntryUuid = null): array
     {
         $timeline = [];
 
-        $lastEntry = null;
         foreach ($entries as $entry) {
-            /*
-             * Une écriture possédant un reversedEntry
-             * est l'écriture technique créée lors d'un reverse.
-             *
-             * Elle ne doit jamais être affichée.
-             */
             if ($entry->isReverseEntry()) {
                 continue;
             }
 
-            /*
-             * Cela va permettre de rendre uniquement l'entrée la plus récente modifiable (reverse ou correct)
-             * Voir la méthode buildItem(...)
-             */
-            if (null === $lastEntry) {
-                $lastEntry = $entry;
-            }
-
-            $timeline[] = $this->buildItem($entry, $lastEntry);
+            $timeline[] = $this->buildItem($entry, $editableEntryUuid);
         }
 
         return $timeline;
     }
 
-    /**
-     * Construit un élément de timeline.
-     */
-    private function buildItem(LedgerEntry $entry, ?LedgerEntry $lastEntry = null): CustomerLedgerItemResponse
+    private function buildItem(LedgerEntry $entry, ?string $editableEntryUuid): CustomerLedgerItemResponse
     {
         $uuid = $entry->getUuid()->toRfc4122();
-        $isLasEntry = false;
-        if ($lastEntry && $lastEntry->getUuid()->equals($entry->getUuid()) && ($entry->canCorrect() || $entry->canBeReversed())) {
-            $isLasEntry = true;
-        }
+        $isEditable = $uuid === $editableEntryUuid;
 
         return new CustomerLedgerItemResponse(
             uuid: $uuid,
             type: $entry->getType()->value,
             amount: $entry->getAmountDecimal(),
             description: $this->buildDescription($entry),
-            occurredAt: DateFormatter::toApi($entry->getOccurredAt() ?? $entry->getUpdatedAt()),
+            occurredAt: DateFormatter::toApi($entry->getOccurredAt() ?? $entry->getCreatedAt()),
             paymentMethod: $entry->getPaymentMethod(),
-            status: $this->buildStatus($entry),
+            status: $entry->isCancelled() ? 'CANCELLED' : 'ACTIVE',
             isCorrection: $entry->isCorrection(),
-            correctedEntryUuid: $this->previousUuid($entry),
-            previousAmount: $this->previousAmount($entry),
-            canReverse: $entry->canBeReversed(),
-            canCorrect: $entry->canCorrect(),
+            correctedEntryUuid: $entry->getCorrectedEntry()?->getUuid()->toRfc4122(),
+            previousAmount: $entry->getCorrectedEntry()?->getAmountDecimal(),
+            // Sur une correction, l'annulation rétablit l'écriture d'origine.
+            canReverse: $isEditable && $entry->canBeReversed(),
+            // Une correction garde sa description et sa date modifiables...
+            canCorrect: $isEditable && !$entry->isCancelled(),
+            // ... mais pas son montant (voir CorrectLedgerEntryService).
+            canCorrectAmount: $isEditable && $entry->canCorrect(),
             icon: $this->buildIcon($entry),
             color: $this->buildColor($entry),
             badge: $this->buildBadge($entry),
@@ -81,63 +69,54 @@ final class CustomerLedgerTimelineBuilder
     }
 
     /**
-     * ACTIVE / CANCELLED.
-     */
-    private function buildStatus(LedgerEntry $entry): string
-    {
-        return null === $entry->getReversal()
-            ? 'ACTIVE'
-            : 'CANCELLED';
-    }
-
-    /**
-     * Dette créée
-     * Paiement
-     * Dette annulée
-     * Paiement corrigé...
-     */
-
-    /**
      * Libellé affiché dans l'application.
+     *
+     * L'état « annulé » est vérifié avant l'état « correction » :
+     * une correction annulée doit apparaître comme annulée.
      */
     private function buildDescription(LedgerEntry $entry): string
     {
-        if ($entry->isCorrection()) {
-            return match ($entry->getType()) {
-                LedgerTypeEnum::DEBT => sprintf(
-                    'Dette corrigée (%s → %s)',
-                    $entry->getCorrectedEntry()->getAmountFormat(),
-                    $entry->getAmountFormat(),
-                ),
-                LedgerTypeEnum::PAYMENT => sprintf(
-                    'Paiement corrigé (%s → %s)',
-                    $entry->getCorrectedEntry()->getAmountFormat(),
-                    $entry->getAmountFormat(),
-                ),
-            };
-        }
+        $isDebt = LedgerTypeEnum::DEBT === $entry->getType();
 
         if ($entry->isCancelled()) {
-            return match ($entry->getType()) {
-                LedgerTypeEnum::DEBT => 'Dette annulée',
-                LedgerTypeEnum::PAYMENT => 'Paiement annulé',
-            };
+            if ($entry->isCorrection()) {
+                return $this->withDescription(
+                    sprintf('Correction annulée (%s)', $this->correctionAmounts($entry)),
+                    $this->userDescription($entry),
+                );
+            }
+
+            if ($this->isReplacedByCorrection($entry)) {
+                return $this->withDescription(
+                    $isDebt ? 'Dette remplacée par une correction' : 'Paiement remplacé par une correction',
+                    $entry->getDescription(),
+                );
+            }
+
+            return $this->withDescription(
+                $isDebt ? 'Dette annulée' : 'Paiement annulé',
+                $entry->getDescription(),
+            );
         }
 
-        return match ($entry->getType()) {
-            LedgerTypeEnum::DEBT => $entry->getDescription() ?? 'Dette',
-            LedgerTypeEnum::PAYMENT => $entry->getDescription() ?? 'Paiement',
-        };
+        if ($entry->isCorrection()) {
+            return $this->withDescription(
+                sprintf('%s (%s)', $isDebt ? 'Dette corrigée' : 'Paiement corrigé', $this->correctionAmounts($entry)),
+                $this->userDescription($entry),
+            );
+        }
+
+        return $entry->getDescription() ?? ($isDebt ? 'Dette' : 'Paiement');
     }
 
     private function buildIcon(LedgerEntry $entry): string
     {
-        if ($entry->isCorrection()) {
-            return 'edit';
+        if ($entry->isCancelled()) {
+            return $this->isReplacedByCorrection($entry) ? 'edit' : 'undo';
         }
 
-        if ($entry->isCancelled()) {
-            return 'undo';
+        if ($entry->isCorrection()) {
+            return 'edit';
         }
 
         return match ($entry->getType()) {
@@ -160,52 +139,60 @@ final class CustomerLedgerTimelineBuilder
 
     private function buildBadge(LedgerEntry $entry): ?string
     {
-        if ($entry->isCorrection()) {
-            return 'Correction';
+        if ($entry->isCancelled()) {
+            return $this->isReplacedByCorrection($entry) ? 'Corrigée' : 'Annulée';
         }
 
-        if ($entry->isCancelled()) {
-            return 'Annulée';
+        if ($entry->isCorrection()) {
+            return 'Correction';
         }
 
         return null;
     }
 
     /**
-     * Montant précédent lors d'une correction.
+     * Écriture d'origine annulée par une correction de montant
+     * (et non par une annulation simple).
      */
-    private function previousAmount(LedgerEntry $entry): ?string
+    private function isReplacedByCorrection(LedgerEntry $entry): bool
     {
-        if (!$entry->isCorrection()) {
-            return null;
-        }
-
-        return $entry
-            ->getCorrectedEntry()
-            ?->getAmountDecimal();
+        return !$entry->isCorrection() && !$entry->getCorrections()->isEmpty();
     }
 
-    private function previousUuid(LedgerEntry $entry): ?string
+    /**
+     * « 10,00 € → 15,00 € ».
+     */
+    private function correctionAmounts(LedgerEntry $correction): string
     {
-        if (!$entry->isCorrection()) {
-            return null;
-        }
-
-        return $entry
-            ->getCorrectedEntry()
-            ?->getUuid()
-            ->toRfc4122();
+        return sprintf(
+            '%s → %s',
+            $correction->getCorrectedEntry()?->getAmountFormat(),
+            $correction->getAmountFormat(),
+        );
     }
 
-    private function previousType(LedgerEntry $entry): ?string
+    /**
+     * Description d'une correction saisie par l'utilisateur.
+     *
+     * Sans description envoyée, CorrectLedgerEntryService::formatDescription()
+     * en génère une (« Correction… : 10,00 € -> 15,00 € ») : elle répète les
+     * montants déjà affichés dans le libellé, on ne la reprend donc pas.
+     */
+    private function userDescription(LedgerEntry $correction): ?string
     {
-        if (!$entry->isCorrection()) {
+        $description = $correction->getDescription();
+
+        if (null === $description || (str_starts_with($description, 'Correction') && str_contains($description, ' -> '))) {
             return null;
         }
 
-        return $entry
-            ->getCorrectedEntry()
-            ?->getType()
-            ->value;
+        return $description;
+    }
+
+    private function withDescription(string $label, ?string $description): string
+    {
+        $description = null !== $description ? trim($description) : '';
+
+        return '' === $description ? $label : sprintf('%s : %s', $label, $description);
     }
 }

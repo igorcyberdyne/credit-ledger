@@ -193,6 +193,71 @@ final class CustomerControllerTest extends AuthenticatedApiTestCase
     }
 
     /**
+     * Un employé ne peut pas modifier le client d'une autre boutique.
+     *
+     * @throws \Throwable
+     */
+    public function testCannotUpdateCustomerFromAnotherShop(): void
+    {
+        $this->wrapInRollback(function (): void {
+            /** @var Customer $customer */
+            $customer = CustomerFactory::new()->createOneEntity([
+                'firstname' => 'Original',
+            ]);
+            self::assertNotSame($this->shop->getId(), $customer->getShop()->getId());
+
+            $this->authenticatedPut(
+                sprintf('/api/customers/%s', $customer->getUuid()),
+                [
+                    'firstname' => 'Pirate',
+                    'lastname' => 'Martin',
+                    'phone' => '0700000001',
+                ]
+            );
+
+            $this->assertNotFound();
+
+            $this->getEntityManager()->clear();
+            $customer = $this->getEntityManager()->getRepository(Customer::class)->findOneBy(['uuid' => $customer->getUuid()]);
+            self::assertSame('Original', $customer->getFirstname());
+        });
+    }
+
+    /**
+     * Un employé ne peut pas archiver le client d'une autre boutique.
+     *
+     * @throws \Throwable
+     */
+    public function testCannotArchiveCustomerFromAnotherShop(): void
+    {
+        $this->wrapInRollback(function (): void {
+            /** @var Customer $customer */
+            $customer = CustomerFactory::new()->createOneEntity();
+            self::assertNotSame($this->shop->getId(), $customer->getShop()->getId());
+
+            $this->authenticatedPatch(
+                sprintf('/api/customers/%s/archive', $customer->getUuid())
+            );
+
+            $this->assertNotFound();
+
+            $this->getEntityManager()->clear();
+            $customer = $this->getEntityManager()->getRepository(Customer::class)->findOneBy(['uuid' => $customer->getUuid()]);
+            self::assertNotSame(CustomerStatusEnum::ARCHIVED, $customer->getStatus());
+        });
+    }
+
+    /**
+     * Un identifiant numérique inconnu renvoie 404, et non une erreur 500.
+     */
+    public function testUnknownNumericCustomerIdReturnsNotFound(): void
+    {
+        $this->authenticatedGet('/api/customers/999999999');
+
+        $this->assertNotFound();
+    }
+
+    /**
      * @throws \Throwable
      */
     public function testCreateCustomerValidation(): void

@@ -3,7 +3,7 @@
 namespace App\Controller\RestApi;
 
 use App\Dto\Command\Domain\OnboardingCommand;
-use App\Service\Domain\Onboarding\OnboardingService;
+use App\Service\Domain\Onboarding\Contracts\OnboardingServiceInterface;
 use App\Service\Security\AuthenticationResponseFactory;
 use Gesdinet\JWTRefreshTokenBundle\Generator\RefreshTokenGeneratorInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -17,7 +17,7 @@ final class OnboardingController extends ApiController
     public function __invoke(
         #[MapRequestPayload]
         OnboardingCommand $command,
-        OnboardingService $onboardingService,
+        OnboardingServiceInterface $onboardingService,
         AuthenticationResponseFactory $factory,
         JWTTokenManagerInterface $tokenManager,
         RefreshTokenGeneratorInterface $refreshTokenGenerator,

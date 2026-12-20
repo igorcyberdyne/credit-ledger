@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Service\Domain\Onboarding;
+namespace App\Service\Domain\Onboarding\Impl;
 
 use App\Dto\Command\Domain\OnboardingCommand;
 use App\Dto\Command\Security\UserCreateCommand;
@@ -10,12 +10,13 @@ use App\Entity\Shop;
 use App\Enum\ShopStatusEnum;
 use App\Enum\ShopTypeEnum;
 use App\Service\CountryService;
+use App\Service\Domain\Onboarding\Contracts\OnboardingServiceInterface;
 use App\Service\Security\UserManager;
 use App\Validator\OnboardingValidator;
 use App\ValueObject\Onboarding;
 use Doctrine\ORM\EntityManagerInterface;
 
-final readonly class OnboardingService
+final readonly class OnboardingService implements OnboardingServiceInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

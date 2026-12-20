@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Service\Domain\Shop;
+namespace App\Tests\Service\Domain\Shop\Impl;
 
 use App\Dto\Command\Domain\UpdateShopCommand;
 use App\Entity\Shop;
 use App\Entity\User;
 use App\Exception\Domain\ShopException;
 use App\Repository\ShopRepository;
-use App\Service\Domain\Shop\ShopService;
+use App\Service\Domain\Shop\Impl\ShopService;
 use App\Tests\Tools\BasicTestCase;
 use App\Validator\ShopValidator;
 use Doctrine\ORM\EntityManagerInterface;

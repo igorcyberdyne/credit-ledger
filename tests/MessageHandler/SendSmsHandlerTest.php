@@ -7,11 +7,16 @@ namespace App\Tests\MessageHandler;
 use App\Entity\SmsMessage;
 use App\Enum\Reminder\SmsMessageStatusEnum;
 use App\Manager\SmsMessageManager;
+use App\Manager\SmsReminderManager;
 use App\MessageHandler\SendSmsHandler;
 use App\Notification\Sms\SmsMessageCommand;
 use App\Notification\Sms\SmsSenderInterface;
 use App\Notification\Sms\SmsSendResult;
+use App\Repository\LedgerEntryRepository;
+use App\Repository\ShopSmsConfigurationRepository;
 use App\Repository\SmsMessageRepository;
+use App\Repository\SmsReminderCycleRepository;
+use App\Repository\SmsReminderRuleRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -20,9 +25,12 @@ final class SendSmsHandlerTest extends TestCase
 {
     private function createSmsMessage(): SmsMessage
     {
-        return (new SmsMessage())
+        $smsMessage = new SmsMessage();
+
+        return $smsMessage
             ->setPhoneNumber('+33612345678')
-            ->setContent('Votre solde CreditBook a été mis à jour.');
+            ->setContent('Votre solde CreditBook a été mis à jour.')
+            ->setIdempotencyKey($smsMessage->getUuid()->toRfc4122());
     }
 
     private function createHandler(
@@ -31,21 +39,27 @@ final class SendSmsHandlerTest extends TestCase
         SmsSenderInterface $sender,
         LoggerInterface $logger,
     ): SendSmsHandler {
-        $manager = new SmsMessageManager(
+        $messageManager = new SmsMessageManager(
             $entityManager,
             $repository,
         );
 
+        $reminderManager = new SmsReminderManager(
+            $this->createMock(LedgerEntryRepository::class),
+            $this->createMock(SmsReminderCycleRepository::class),
+            $this->createMock(SmsReminderRuleRepository::class),
+            $this->createMock(ShopSmsConfigurationRepository::class),
+            $entityManager,
+        );
+
         return new SendSmsHandler(
             $sender,
-            $manager,
+            $messageManager,
+            $reminderManager,
             $logger,
         );
     }
 
-    /**
-     * @throws \Throwable
-     */
     public function testSuccessfullySendsSms(): void
     {
         $smsMessage = $this->createSmsMessage();
@@ -89,9 +103,6 @@ final class SendSmsHandlerTest extends TestCase
         self::assertNull($smsMessage->getErrorMessage());
     }
 
-    /**
-     * @throws \Throwable
-     */
     public function testDoesNothingWhenSmsMessageDoesNotExist(): void
     {
         $uuid = '01900000-0000-7000-8000-000000000001';
@@ -143,9 +154,6 @@ final class SendSmsHandlerTest extends TestCase
         $this->assertSmsIsNotSentForStatus(SmsMessageStatusEnum::CANCELLED);
     }
 
-    /**
-     * @throws \Throwable
-     */
     private function assertSmsIsNotSentForStatus(
         SmsMessageStatusEnum $status,
     ): void {
@@ -156,6 +164,7 @@ final class SendSmsHandlerTest extends TestCase
 
         $repository = $this->createMock(SmsMessageRepository::class);
         $repository
+            ->expects(self::once())
             ->method('findOneBy')
             ->willReturn($smsMessage);
 
@@ -213,8 +222,7 @@ final class SendSmsHandlerTest extends TestCase
         try {
             $handler(new SmsMessageCommand($uuid));
             self::fail('An exception should have been thrown.');
-        } catch (\Throwable $exception) {
-            self::assertSame(\RuntimeException::class, get_class($exception));
+        } catch (\RuntimeException $exception) {
             self::assertSame('Provider unavailable', $exception->getMessage());
         }
 
@@ -255,8 +263,7 @@ final class SendSmsHandlerTest extends TestCase
         try {
             $handler(new SmsMessageCommand($uuid));
             self::fail('The provider exception should have been rethrown.');
-        } catch (\Throwable $exception) {
-            self::assertSame(\RuntimeException::class, get_class($exception));
+        } catch (\RuntimeException $exception) {
             self::assertSame('Network error', $exception->getMessage());
         }
 
@@ -264,5 +271,86 @@ final class SendSmsHandlerTest extends TestCase
         self::assertSame(1, $smsMessage->getAttemptCount());
         self::assertSame('Network error', $smsMessage->getErrorMessage());
         self::assertNull($smsMessage->getSentAt());
+    }
+
+    public function testCanRetrySmsAfterPreviousFailure(): void
+    {
+        $smsMessage = $this->createSmsMessage();
+        $smsMessage
+            ->setStatus(SmsMessageStatusEnum::FAILED)
+            ->setAttemptCount(1)
+            ->setErrorMessage('Previous failure');
+
+        $uuid = $smsMessage->getUuid()->toRfc4122();
+
+        $repository = $this->createMock(SmsMessageRepository::class);
+        $repository
+            ->method('findOneBy')
+            ->willReturn($smsMessage);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager
+            ->expects(self::exactly(2))
+            ->method('flush');
+
+        $sender = $this->createMock(SmsSenderInterface::class);
+        $sender
+            ->expects(self::once())
+            ->method('send')
+            ->willReturn(SmsSendResult::success('provider-456'));
+
+        $handler = $this->createHandler(
+            $repository,
+            $entityManager,
+            $sender,
+            $this->createMock(LoggerInterface::class),
+        );
+
+        $handler(new SmsMessageCommand($uuid));
+
+        self::assertSame(SmsMessageStatusEnum::SENT, $smsMessage->getStatus());
+        self::assertSame(2, $smsMessage->getAttemptCount());
+        self::assertSame('provider-456', $smsMessage->getProviderMessageId());
+        self::assertNull($smsMessage->getErrorMessage());
+        self::assertNotNull($smsMessage->getSentAt());
+    }
+
+    public function testDoesNotCallProviderWhenInitialFlushFails(): void
+    {
+        $smsMessage = $this->createSmsMessage();
+        $uuid = $smsMessage->getUuid()->toRfc4122();
+
+        $repository = $this->createMock(SmsMessageRepository::class);
+        $repository
+            ->method('findOneBy')
+            ->willReturn($smsMessage);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager
+            ->expects(self::once())
+            ->method('flush')
+            ->willThrowException(new \RuntimeException('Database unavailable'));
+
+        $sender = $this->createMock(SmsSenderInterface::class);
+        $sender
+            ->expects(self::never())
+            ->method('send');
+
+        $handler = $this->createHandler(
+            $repository,
+            $entityManager,
+            $sender,
+            $this->createMock(LoggerInterface::class),
+        );
+
+        try {
+            $handler(new SmsMessageCommand($uuid));
+            self::fail('The database exception should have been rethrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Database unavailable', $exception->getMessage());
+        }
+
+        self::assertSame(SmsMessageStatusEnum::PROCESSING, $smsMessage->getStatus());
+        self::assertSame(1, $smsMessage->getAttemptCount());
     }
 }

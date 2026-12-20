@@ -4,7 +4,7 @@ namespace App\Controller\RestApi;
 
 use App\Dto\Command\Domain\UpdateShopCommand;
 use App\Mapper\ShopMapper;
-use App\Service\Domain\Shop\ShopService;
+use App\Service\Domain\Shop\Contracts\ShopServiceInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
@@ -17,7 +17,7 @@ final class ShopController extends ApiController
     public function __invoke(
         #[MapRequestPayload]
         UpdateShopCommand $command,
-        ShopService $service,
+        ShopServiceInterface $service,
     ): JsonResponse {
         $shop = $service->update($command, $this->getAuthenticatedUser());
 

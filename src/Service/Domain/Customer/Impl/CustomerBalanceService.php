@@ -5,8 +5,9 @@ namespace App\Service\Domain\Customer\Impl;
 use App\Dto\Response\Domain\Customer\CustomerBalanceResponse;
 use App\Entity\Customer;
 use App\Repository\LedgerEntryRepository;
+use App\Service\Domain\Customer\Contracts\CustomerBalanceServiceInterface;
 
-readonly class CustomerBalanceService
+readonly class CustomerBalanceService implements CustomerBalanceServiceInterface
 {
     public function __construct(
         private LedgerEntryRepository $ledgerRepository,

@@ -134,10 +134,47 @@ class LedgerEntryRepository extends ServiceEntityRepository
         );
     }
 
+    /**
+     * Historique affiché dans la timeline, par ordre de saisie (le plus récent en premier).
+     *
+     * Les écritures techniques d'annulation sont exclues dans la requête, pour que
+     * la pagination (nombre d'éléments par page, total) ne compte que les lignes
+     * affichées. Les liens utilisés par la timeline sont chargés dans la même
+     * requête pour éviter une requête par ligne.
+     */
     public function createCustomerHistoryQueryBuilder(
         Customer $customer,
     ): QueryBuilder {
-        return $this->createCustomerQueryBuilder($customer)->orderBy('l.id', 'DESC');
+        return $this->createCustomerQueryBuilder($customer)
+            ->andWhere('l.originalEntry IS NULL')
+            ->leftJoin('l.reversal', 'reversal')
+            ->addSelect('reversal')
+            ->leftJoin('l.correctedEntry', 'correctedEntry')
+            ->addSelect('correctedEntry')
+            ->leftJoin('l.corrections', 'corrections')
+            ->addSelect('corrections')
+            ->orderBy('l.id', 'DESC');
+    }
+
+    /**
+     * Dernière écriture saisie encore active (ni annulée, ni écriture d'annulation).
+     *
+     * C'est la seule écriture que la timeline rend modifiable.
+     */
+    public function findLatestActiveEntry(Customer $customer): ?LedgerEntry
+    {
+        /** @var ?LedgerEntry $entry */
+        $entry = $this->createCustomerQueryBuilder($customer)
+            ->leftJoin('l.reversal', 'reversal')
+            ->addSelect('reversal')
+            ->andWhere('l.originalEntry IS NULL')
+            ->andWhere('reversal.id IS NULL')
+            ->orderBy('l.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $entry;
     }
 
     /**
@@ -184,35 +221,84 @@ class LedgerEntryRepository extends ServiceEntityRepository
         ];
     }
 
-    public function getCurrentDebtCycleReferenceDate(Customer $customer): ?\DateTimeImmutable
+    /**
+     * Retourne la date de la plus ancienne dette encore impayée du client.
+     *
+     * Les paiements remboursent les dettes dans l'ordre chronologique (FIFO) :
+     * la date retournée est celle de la première dette dont il reste une part due.
+     * Les écritures annulées et leurs écritures d'annulation sont ignorées, car elles
+     * s'équilibrent ; le résultat reste cohérent avec getBalance().
+     *
+     * Retourne null si le client ne doit rien.
+     */
+    public function getOldestUnpaidDebtDate(Customer $customer): ?\DateTimeImmutable
     {
-        /** @var list<LedgerEntry> $entries */
-        $entries = $this->createQueryBuilder('entry')
+        /** @var list<array{impact: int|string, occurredAt: ?\DateTimeInterface, createdAt: ?\DateTimeInterface}> $rows */
+        $rows = $this->createQueryBuilder('entry')
+            ->select(
+                'CASE WHEN entry.type = :debt THEN entry.amountInCents ELSE -entry.amountInCents END AS impact',
+                'entry.occurredAt AS occurredAt',
+                'entry.createdAt AS createdAt',
+                'COALESCE(entry.occurredAt, entry.createdAt) AS HIDDEN entryDate',
+            )
+            ->leftJoin('entry.reversal', 'reversal')
             ->where('entry.customer = :customer')
+            ->andWhere('entry.originalEntry IS NULL')
+            ->andWhere('reversal.id IS NULL')
             ->setParameter('customer', $customer)
-            ->orderBy('entry.createdAt', 'ASC')
+            ->setParameter('debt', LedgerTypeEnum::DEBT)
+            ->orderBy('entryDate', 'ASC')
             ->addOrderBy('entry.id', 'ASC')
             ->getQuery()
-            ->getResult();
+            ->getScalarResult();
 
-        $balance = 0;
-        $referenceDate = null;
+        /** @var list<array{remaining: int, date: \DateTimeImmutable}> $unpaidDebts */
+        $unpaidDebts = [];
+        $head = 0;
+        // Paiements en avance (solde créditeur), imputés sur les dettes suivantes.
+        $credit = 0;
 
-        foreach ($entries as $entry) {
-            $previousBalance = $balance;
-            $balance += $entry->balanceImpact();
+        foreach ($rows as $row) {
+            $impact = (int) $row['impact'];
 
-            // Début d'un nouveau cycle de dette.
-            if ($previousBalance <= 0 && $balance > 0) {
-                $referenceDate = $entry->getCreatedAt();
+            if ($impact > 0) {
+                $covered = min($credit, $impact);
+                $credit -= $covered;
+
+                if ($impact > $covered) {
+                    $unpaidDebts[] = [
+                        'remaining' => $impact - $covered,
+                        'date' => $this->toDate($row['occurredAt'] ?? $row['createdAt']),
+                    ];
+                }
+
+                continue;
             }
 
-            // Fin du cycle lorsque le solde revient à zéro.
-            if ($previousBalance > 0 && $balance <= 0) {
-                $referenceDate = null;
+            $payment = -$impact;
+
+            while ($payment > 0 && isset($unpaidDebts[$head])) {
+                $covered = min($payment, $unpaidDebts[$head]['remaining']);
+                $unpaidDebts[$head]['remaining'] -= $covered;
+                $payment -= $covered;
+
+                if (0 === $unpaidDebts[$head]['remaining']) {
+                    ++$head;
+                }
             }
+
+            $credit += $payment;
         }
 
-        return $referenceDate;
+        return $unpaidDebts[$head]['date'] ?? null;
+    }
+
+    private function toDate(\DateTimeInterface|string|null $value): \DateTimeImmutable
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return \DateTimeImmutable::createFromInterface($value);
+        }
+
+        return new \DateTimeImmutable($value ?? 'now');
     }
 }

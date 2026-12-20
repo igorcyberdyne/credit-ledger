@@ -7,6 +7,7 @@ use App\Dto\Command\Domain\Customer\CreateCustomerCommand;
 use App\Dto\Command\Domain\Customer\UpdateCustomerCommand;
 use App\Dto\Criteria\Customer\PaginationCriteria;
 use App\Entity\Customer;
+use App\Exception\Domain\Customer\CustomerNotFoundException;
 use App\Repository\CustomerRepository;
 use App\Service\Domain\Customer\Contracts\CustomerServiceInterface;
 use App\Service\Domain\Ledger\GetCustomersService;
@@ -58,7 +59,13 @@ final class CustomerController extends ApiController
         if (false === Uuid::isValid($uuidOrId)) {
             /** @var ?Customer $customer */
             $customer = $this->customerRepository->find($uuidOrId);
-            $uuid = $customer->getUuid()->toRfc4122() ?? 'uuid';
+
+            // Identifiant inconnu : 404 (et non une erreur 500).
+            if (!$customer instanceof Customer) {
+                throw new CustomerNotFoundException();
+            }
+
+            $uuid = $customer->getUuid()->toRfc4122();
         }
 
         return $this->apiSuccess(
@@ -88,6 +95,7 @@ final class CustomerController extends ApiController
     ): JsonResponse {
         return $this->apiSuccess(
             $this->customerService->update(
+                $this->getShop(),
                 $command,
                 $uuid
             )
@@ -97,7 +105,7 @@ final class CustomerController extends ApiController
     #[Route('/{uuid}/archive', name: 'archive', methods: ['PATCH'])]
     public function archive(string $uuid): JsonResponse
     {
-        $this->customerService->archive($uuid);
+        $this->customerService->archive($this->getShop(), $uuid);
 
         return $this->apiSuccess(status: Response::HTTP_NO_CONTENT);
     }
